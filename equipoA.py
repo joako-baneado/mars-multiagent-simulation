@@ -20,9 +20,9 @@ Arquitectura modular en 6 capas alineada con las sesiones del curso:
   4. Coordinación Contract Net Protocol (CNP):
      Subastas descentralizadas (CFP -> PROPOSE -> ACCEPT/REJECT_PROPOSAL) para
      asignación de vetas de hielo, carroña y despacho de drones recargadores.
-  5. Gobernanza Colectiva (Consenso Deliberativo tipo AutoGen):
+  5. Gobernanza Colectiva (Deliberación ordinal por mensajes):
      Deliberación acotada en tiempo entre roles especializados (Propuesta ->
-     Crítica -> Consenso / desempate Copeland) sobre 4 políticas globales que
+     Crítica -> Consenso / desempate Copeland) sobre 4 políticas del consejo que
      ajustan dinámicamente los pesos de U(s, a), umbrales ACL y patrullaje.
   6. Arquitectura No Bloqueante y Profiling (< 40 ms/turno):
      Estructuras O(1), evaluación perezosa de A*, cero llamadas bloqueantes e
@@ -196,6 +196,7 @@ class MemoriaAgente:
     tipo: str
     estado_fsm: str
 
+    gobierno: Dict[str, Any] = field(default_factory=dict)
     expansiones_energia_tick: int = 0
     tick_rutas_energia: int = -1
     rutas_energia: Dict[Any, Any] = field(default_factory=dict)
@@ -277,9 +278,347 @@ class MemoriaAgente:
     # Sesión 5: Política local conocida vía FIPA-ACL o percepción local
     politica_actual: PoliticaGlobal = PoliticaGlobal.EXPANSION_AGRESIVA
     politica_epoch: int = 0
-    ultimo_tick_gov_envio: int = -999
-    telemetria_gov_recibida: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     bajas_conocidas: Set[str] = field(default_factory=set)
+
+
+class _GobiernoMixin:
+    """Autoridad con lease y boletas reales; estado privado de cada participante."""
+
+    _ontologia_gobierno = "collective-governance"
+
+    def _consejo_gobierno(self):
+        return tuple(f"{self.letra}_{rol}_{idx}" for rol, idx in (
+            ("rover", 0), ("expl", 0), ("rover", 1), ("rec", 0),
+            ("expl", 1), ("rover", 2), ("rec", 1), ("rover", 3)))
+
+    def _estado_gobierno(self, mem):
+        if not mem.gobierno:
+            mem.gobierno = {"autoridad": None, "generacion": -1, "eleccion": None,
+                "pendientes": [], "votos_emitidos": {}, "version": None,
+                "historial": [], "proxima_eleccion": 40, "ultimo_latido": -999,
+                "rechazados": 0, "envios": 0}
+        return mem.gobierno
+
+    def _orden_autoridad(self, term):
+        return term[0], -self._consejo_gobierno().index(term[1])
+
+    def _leer_autoridad(self, datos, tick):
+        try:
+            term = datos["term"]
+            emitido, hasta = datos["emitido_tick"], datos["hasta"]
+            if (not isinstance(term, (list, tuple)) or len(term) != 2
+                    or type(term[0]) is not int or term[0] < 0
+                    or term[1] not in self._consejo_gobierno()
+                    or type(emitido) is not int or type(hasta) is not int
+                    or not emitido <= tick <= hasta <= emitido + 64):
+                return None
+            return {"term": tuple(term), "emitido_tick": emitido, "hasta": hasta}
+        except (KeyError, TypeError):
+            return None
+
+    def _adoptar_autoridad(self, g, autoridad):
+        anterior = g["autoridad"]
+        if anterior:
+            if self._orden_autoridad(autoridad["term"]) < self._orden_autoridad(anterior["term"]):
+                return False
+            if autoridad["term"] == anterior["term"]:
+                if autoridad["emitido_tick"] < anterior["emitido_tick"]:
+                    return True  # Procesar el cuerpo sin acortar un lease renovado.
+                g["autoridad"] = autoridad
+                return True
+        g["autoridad"] = autoridad
+        g["generacion"] = max(g["generacion"], autoridad["term"][0])
+        g["eleccion"] = None
+        g["pendientes"].clear()
+        return True
+
+    def _rol_gobierno(self, uid, lider):
+        if uid == lider:
+            return "moderacion"
+        if "_expl_" in uid:
+            return "exploracion"
+        if "_rec_" in uid:
+            return "seguridad"
+        return "logistica"
+
+    def _evidencia_gobierno(self, unidad, percepcion, mem):
+        return {"tick_obs": percepcion.tick, "bateria": round(min(unidad.bateria, mem.saldo_auxilio), 3),
+                "carga": unidad.carga, "hielo": min(32, len(mem.hielo)),
+                "ricas": min(32, sum(c.cantidad >= 4 for c in mem.hielo.values())),
+                "restos": min(32, len(mem.restos)), "tormentas": min(16, len(mem.tormentas))}
+
+    def _boleta_gobierno(self, unidad, percepcion, mem, ronda, fase, criticas=None):
+        evidencia = self._evidencia_gobierno(unidad, percepcion, mem)
+        politicas = POLITICAS_ORDEN
+        agresiva, ahorro, carrona, final = self._indices_gobierno
+        valores = {p: 0. for p in politicas}
+        valores[politicas[agresiva]] += 3.
+        valores[politicas[ahorro]] += 2.
+        valores[politicas[carrona]] += 1.
+        rol = self._rol_gobierno(unidad.id, mem.gobierno["autoridad"]["term"][1])
+        if rol == "exploracion":
+            valores[politicas[agresiva]] += 2. + .5 * min(3, evidencia["ricas"])
+        elif rol == "logistica":
+            valores[politicas[ahorro]] += 1. + evidencia["carga"] / 5.
+        elif rol == "seguridad":
+            valores[politicas[carrona]] += 1.
+        if evidencia["bateria"] < 60:
+            valores[politicas[ahorro]] += 5.
+        if evidencia["tormentas"] >= 2:
+            valores[politicas[ahorro]] += 4.
+        valores[politicas[carrona]] += min(3, evidencia["restos"])
+        if self._metodo_gobierno == "ponderado" and percepcion.tick < 64:
+            valores[politicas[0]] += 2.
+        if percepcion.fase_final:
+            valores[politicas[final]] += 100.
+        if criticas:
+            for politica in criticas.values():
+                valores[politica] += .5
+        ranking = sorted(politicas, key=lambda p: (-valores[p], politicas.index(p)))
+        aprobadas = [p for p in ranking if valores[p] >= max(valores.values()) - .85]
+        return {"votante": unidad.id, "ronda": ronda, "fase": fase, "ranking": ranking,
+                "aprobadas": aprobadas, "evidencia": evidencia}
+
+    def _validar_boleta(self, datos, emisor, ronda, fase, lider, tick):
+        try:
+            ranking, aprobadas, ev = datos["ranking"], datos["aprobadas"], datos["evidencia"]
+            if (emisor not in self._consejo_gobierno() or datos["votante"] != emisor
+                    or type(datos["ronda"]) is not int or datos["ronda"] != ronda
+                    or type(datos["fase"]) is not int or datos["fase"] != fase
+                    or not isinstance(ranking, list) or len(ranking) != 4
+                    or set(ranking) != set(POLITICAS_ORDEN)
+                    or not isinstance(aprobadas, list) or not 1 <= len(aprobadas) <= 4
+                    or len(set(aprobadas)) != len(aprobadas) or not set(aprobadas) <= set(ranking)
+                    or type(ev["tick_obs"]) is not int or not ronda <= ev["tick_obs"] <= tick
+                    or tick - ev["tick_obs"] > 32
+                    or type(ev["bateria"]) not in (float, int) or not math.isfinite(ev["bateria"])
+                    or not 0 <= ev["bateria"] <= 100):
+                return None
+            for clave, maximo in (("carga", 5), ("hielo", 32), ("ricas", 32), ("restos", 32), ("tormentas", 16)):
+                if type(ev[clave]) is not int or not 0 <= ev[clave] <= maximo:
+                    return None
+            return {"votante": emisor, "ronda": ronda, "fase": fase, "ranking": list(ranking),
+                    "aprobadas": list(aprobadas), "evidencia": dict(ev),
+                    "rol": self._rol_gobierno(emisor, lider)}
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def _seleccionar_boletas(self, boletas, lider):
+        roles = {}
+        for uid in sorted(boletas):
+            rol = self._rol_gobierno(uid, lider)
+            if rol not in roles:
+                roles[rol] = boletas[uid]
+        return roles
+
+    def _resolver_gobierno(self, boletas):
+        politicas = POLITICAS_ORDEN
+        pares = {p: {q: 0. for q in politicas} for p in politicas}
+        aprobacion = {p: 0 for p in politicas}
+        primarios = {p: 0 for p in politicas}
+        pesos = {}
+        for rol, voto in boletas.items():
+            ev = voto["evidencia"]
+            peso = 2. if (self._metodo_gobierno == "ponderado" and rol != "moderacion"
+                         and (ev["bateria"] < 60 or ev["tormentas"] >= 2)) else 1.
+            pesos[rol] = peso
+            posiciones = {p: i for i, p in enumerate(voto["ranking"])}
+            primarios[voto["ranking"][0]] += 1
+            for p in voto["aprobadas"]:
+                aprobacion[p] += 1
+            for p in politicas:
+                for q in politicas:
+                    if posiciones[p] < posiciones[q]:
+                        pares[p][q] += peso
+        copeland = {p: sum(1. if pares[p][q] > pares[q][p] else .5 if pares[p][q] == pares[q][p]
+                               else 0. for q in politicas if q != p) for p in politicas}
+        condorcet = next((p for p in politicas if all(pares[p][q] > pares[q][p]
+                                                    for q in politicas if q != p)), None)
+        if self._metodo_gobierno == "aprobacion":
+            candidatas = [p for p in politicas if aprobacion[p] == max(aprobacion.values())]
+            ganador = max(candidatas, key=lambda p: (copeland[p], -politicas.index(p)))
+            metodo = "Aprobacion y Copeland"
+        elif self._metodo_gobierno == "deliberativo" and max(primarios.values()) >= (3 * len(boletas) + 3) // 4:
+            ganador = max(politicas, key=lambda p: (primarios[p], -politicas.index(p)))
+            metodo = "Consenso ordinal por mensajes"
+        else:
+            ganador = condorcet or max(politicas, key=lambda p: (copeland[p], -politicas.index(p)))
+            metodo = "Condorcet" if condorcet else "Copeland con desempate fijo"
+        return {"ganadora": ganador, "metodo": metodo, "pares": pares, "copeland": copeland,
+                "aprobaciones": aprobacion, "pesos": pesos, "condorcet": condorcet}
+
+    def _encolar_gobierno(self, g, destino, evento, tick, **datos):
+        autoridad = dict(g["autoridad"])
+        mensaje = {"evento": evento, "emitido_tick": tick, "autoridad": autoridad, **datos}
+        clave = (destino, evento, datos.get("ronda"), datos.get("fase"))
+        g["pendientes"] = [(d, m) for d, m in g["pendientes"]
+                            if (d, m["evento"], m.get("ronda"), m.get("fase")) != clave]
+        g["pendientes"].append((destino, mensaje))
+        g["pendientes"] = g["pendientes"][-48:]
+
+    def _invitar_gobierno(self, unidad, percepcion, mem, criticas=None):
+        g, tick = mem.gobierno, percepcion.tick
+        eleccion = g["eleccion"]
+        for uid in self._consejo_gobierno():
+            if uid != unidad.id:
+                self._encolar_gobierno(g, uid, "CFP", tick, ronda=eleccion["ronda"],
+                    fase=eleccion["fase"], cierre=eleccion["cierre"], criticas=criticas or {})
+        propia = self._boleta_gobierno(unidad, percepcion, mem, eleccion["ronda"], eleccion["fase"], criticas)
+        eleccion["boletas"][unidad.id] = self._validar_boleta(propia, unidad.id, eleccion["ronda"],
+            eleccion["fase"], unidad.id, tick)
+
+    def _aplicar_resultado_gobierno(self, mem, autoridad, ronda, resultado, percepcion):
+        g = mem.gobierno
+        version = (autoridad["term"][0], autoridad["term"][1], ronda)
+        orden = (*self._orden_autoridad(version[:2]), version[2])
+        anterior = g["version"]
+        if anterior and orden <= (*self._orden_autoridad(anterior[:2]), anterior[2]):
+            return False
+        g["version"] = version
+        if not percepcion.fase_final:
+            mem.politica_actual = self._tipo_politica_gobierno(resultado["ganadora"])
+            mem.politica_epoch = version[0] * 100000 + ronda
+        return True
+
+    def _recibir_gobierno(self, unidad, percepcion, mem, emisor, datos):
+        g, tick = mem.gobierno, percepcion.tick
+        if not isinstance(datos, dict):
+            return
+        autoridad = self._leer_autoridad(datos.get("autoridad"), tick)
+        emitido = datos.get("emitido_tick")
+        if not autoridad or type(emitido) is not int or not 0 <= tick - emitido <= 32:
+            g["rechazados"] += 1
+            return
+        lider = autoridad["term"][1]
+        evento = datos.get("evento")
+        if evento != "BOLETA":
+            if emisor != lider or not self._adoptar_autoridad(g, autoridad):
+                g["rechazados"] += 1
+                return
+        elif not g["autoridad"] or autoridad["term"] != g["autoridad"]["term"]:
+            g["rechazados"] += 1
+            return
+        if evento == "CFP" and unidad.id in self._consejo_gobierno() and unidad.id != lider:
+            ronda, fase, cierre = datos.get("ronda"), datos.get("fase"), datos.get("cierre")
+            if (type(ronda) is not int or not 0 <= ronda <= emitido or fase not in (1, 2)
+                    or type(fase) is not int or type(cierre) is not int
+                    or not tick <= cierre <= emitido + 20):
+                return
+            clave = (autoridad["term"], ronda, fase)
+            if clave in g["votos_emitidos"]:
+                return
+            criticas = datos.get("criticas", {})
+            if (not isinstance(criticas, dict) or len(criticas) > 4
+                    or any(uid not in self._consejo_gobierno() or p not in POLITICAS_ORDEN
+                           for uid, p in criticas.items())
+                    or (fase == 2 and (autoridad["term"], ronda, 1) not in g["votos_emitidos"])):
+                return
+            voto = self._boleta_gobierno(unidad, percepcion, mem, ronda, fase, criticas)
+            g["votos_emitidos"][clave] = tick
+            self._encolar_gobierno(g, lider, "BOLETA", tick, ronda=ronda, fase=fase, voto=voto)
+        elif evento == "BOLETA" and unidad.id == lider:
+            eleccion = g["eleccion"]
+            if (not eleccion or tick > eleccion["cierre"] or datos.get("ronda") != eleccion["ronda"]
+                    or datos.get("fase") != eleccion["fase"] or emisor in eleccion["boletas"]):
+                return
+            voto = self._validar_boleta(datos.get("voto"), emisor, eleccion["ronda"],
+                                       eleccion["fase"], lider, tick)
+            if voto:
+                eleccion["boletas"][emisor] = voto
+        elif evento == "RESULTADO":
+            ronda, fase, votos = datos.get("ronda"), datos.get("fase"), datos.get("boletas")
+            if (type(ronda) is not int or not 0 <= ronda <= emitido
+                    or type(fase) is not int or fase not in (1, 2) or not isinstance(votos, list) or not 2 <= len(votos) <= 4):
+                return
+            validos = {}
+            for voto in votos:
+                if not isinstance(voto, dict):
+                    return
+                valido = self._validar_boleta(voto, voto.get("votante"), ronda, fase, lider, tick)
+                if not valido or valido["votante"] in validos:
+                    return
+                validos[valido["votante"]] = valido
+            elegidos = self._seleccionar_boletas(validos, lider)
+            if len(elegidos) != len(validos) or lider not in validos:
+                return
+            resultado = self._resolver_gobierno(elegidos)
+            if resultado["ganadora"] == datos.get("ganadora"):
+                self._aplicar_resultado_gobierno(mem, autoridad, ronda, resultado, percepcion)
+
+    def _paso_gobierno(self, unidad, percepcion, api, mem):
+        g, tick = self._estado_gobierno(mem), percepcion.tick
+        if percepcion.fase_final:
+            mem.politica_actual = self._tipo_politica_gobierno(POLITICAS_ORDEN[-1])
+        for msg in percepcion.mensajes:
+            paquete = msg.get("datos", {})
+            if isinstance(paquete, dict) and paquete.get("ontology") == self._ontologia_gobierno:
+                self._recibir_gobierno(unidad, percepcion, mem, msg.get("emisor_id"), paquete.get("content"))
+        g["votos_emitidos"] = dict(sorted(((k, t) for k, t in g["votos_emitidos"].items()
+                                                  if tick - t <= 128), key=lambda it: it[1])[-16:])
+        if unidad.id not in self._consejo_gobierno() or not self._puede_comunicar_rol(mem, self._ontologia_gobierno, {}):
+            return
+        autoridad = g["autoridad"]
+        indice = self._consejo_gobierno().index(unidad.id)
+        limite = autoridad["hasta"] + 1 + 4 * indice if autoridad else 24 + 4 * indice
+        if (not autoridad or autoridad["hasta"] < tick) and tick >= limite:
+            term = (max(g["generacion"] + 1, tick // 64), unidad.id)
+            autoridad = {"term": term, "emitido_tick": tick, "hasta": tick + 64}
+            self._adoptar_autoridad(g, autoridad)
+            g["ultimo_latido"] = -999
+            g["proxima_eleccion"] = max(40, tick + 8)
+        autoridad = g["autoridad"]
+        if autoridad and autoridad["term"][1] == unidad.id and autoridad["hasta"] >= tick:
+            if tick - g["ultimo_latido"] >= 24:
+                g["autoridad"] = {"term": autoridad["term"], "emitido_tick": tick, "hasta": tick + 64}
+                g["ultimo_latido"] = tick
+                for uid in self._consejo_gobierno():
+                    if uid != unidad.id:
+                        self._encolar_gobierno(g, uid, "AUTORIDAD", tick)
+            eleccion = g["eleccion"]
+            if eleccion and tick > eleccion["cierre"]:
+                frescas = {uid: voto for uid, voto in eleccion["boletas"].items()
+                           if self._validar_boleta(voto, uid, eleccion["ronda"],
+                                                   eleccion["fase"], unidad.id, tick)}
+                elegidos = self._seleccionar_boletas(frescas, unidad.id)
+                if unidad.id not in frescas:
+                    elegidos = {}  # A delayed moderator cannot certify expired evidence.
+                if len(elegidos) >= 2 and self._metodo_gobierno == "deliberativo" and eleccion["fase"] == 1:
+                    criticas = {v["votante"]: v["ranking"][0] for v in elegidos.values()}
+                    eleccion["primera_fase"] = list(elegidos.values())
+                    eleccion["fase"], eleccion["cierre"], eleccion["boletas"] = 2, tick + 16, {}
+                    self._invitar_gobierno(unidad, percepcion, mem, criticas)
+                else:
+                    traza = {"tick": tick, "lider": unidad.id, "term": g["autoridad"]["term"],
+                             "ronda": eleccion["ronda"], "fase": eleccion["fase"],
+                             "boletas": list(elegidos.values()), "primera_fase": eleccion.get("primera_fase", []),
+                             "quorum": len(elegidos), "estado": "sin_quorum"}
+                    if len(elegidos) >= 2:
+                        resultado = self._resolver_gobierno(elegidos)
+                        traza.update(resultado, estado="elegida")
+                        self._aplicar_resultado_gobierno(mem, g["autoridad"], eleccion["ronda"], resultado, percepcion)
+                        for uid in self._consejo_gobierno():
+                            if uid != unidad.id:
+                                self._encolar_gobierno(g, uid, "RESULTADO", tick, ronda=eleccion["ronda"],
+                                    fase=eleccion["fase"], boletas=traza["boletas"], ganadora=resultado["ganadora"])
+                    g["historial"] = (g["historial"] + [traza])[-16:]
+                    self._historial_gobierno_eval.append(traza)
+                    self._historial_gobierno_eval[:] = self._historial_gobierno_eval[-256:]
+                    g["eleccion"] = None
+                    g["proxima_eleccion"] = tick + 32
+            if not g["eleccion"] and tick >= g["proxima_eleccion"]:
+                g["eleccion"] = {"ronda": tick, "fase": 1, "cierre": tick + 20, "boletas": {}}
+                self._invitar_gobierno(unidad, percepcion, mem)
+        for _ in range(2):
+            if not g["pendientes"]:
+                break
+            destino, datos = g["pendientes"].pop(0)
+            if (tick - datos["emitido_tick"] > 24 or datos["autoridad"]["hasta"] < tick
+                    or datos["autoridad"]["term"] != g["autoridad"]["term"]):
+                continue
+            perf = "PROPOSE" if datos["evento"] == "BOLETA" else "CFP" if datos["evento"] == "CFP" else "INFORM"
+            if self._enviar_acl(api, mem, destino, perf, self._ontologia_gobierno,
+                                f"gob_{datos['autoridad']['term']}_{datos.get('ronda', 0)}_{datos['evento']}", datos):
+                g["envios"] += 1
 
 
 class _EnergiaMixin:
@@ -1983,13 +2322,16 @@ class _ContratosMixin:
         return accion
 
 
-class EquipoA(_EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
+class EquipoA(_GobiernoMixin, _EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
     """
     Agente multi-estrategia para la competición en Marte (LA AGENCIA).
     Hereda estrictamente de `EquipoBase` sin modificar `simulador.py` ni
     `equipo_base.py`.
     """
 
+    _tipo_politica_gobierno = PoliticaGlobal
+    _metodo_gobierno = "deliberativo"
+    _indices_gobierno = (0, 1, 2, 3)
     _ontologia_recurso = "resource-discovery"
     _ontologia_contrato = 'cnp-task'
     _ontologia_auxilio = 'rescue-ops'
@@ -2050,6 +2392,7 @@ class EquipoA(_EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _
         }
         self.transiciones_fsm: Dict[str, int] = {}
         self.historial_consenso: List[Dict[str, Any]] = []
+        self._historial_gobierno_eval = self.historial_consenso
         self._tick_fase_final: Optional[int] = None
 
     def inicializar(
@@ -2276,10 +2619,6 @@ class EquipoA(_EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _
         )
         content = self._contenido_fresco(mem, content)
         payload_content = dict(content)
-        payload_content["_gov"] = {
-            "politica": mem.politica_actual.value,
-            "epoch": mem.politica_epoch,
-        }
         datos = {
             "performative": performative,
             "sender": mem.uid,
@@ -2322,10 +2661,6 @@ class EquipoA(_EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _
             return 0
         content = self._contenido_fresco(mem, content)
         payload_content = dict(content)
-        payload_content["_gov"] = {
-            "politica": mem.politica_actual.value,
-            "epoch": mem.politica_epoch,
-        }
         datos = {
             "performative": performative,
             "sender": mem.uid,
@@ -2395,14 +2730,6 @@ class EquipoA(_EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _
             content = datos.get("content", datos)
 
             # Sincronizar época de política global si viene adjunta en FIPA-ACL
-            gov = content.get("_gov") if isinstance(content, dict) else None
-            if gov and gov.get("epoch", 0) > mem.politica_epoch:
-                try:
-                    mem.politica_actual = PoliticaGlobal(gov["politica"])
-                    mem.politica_epoch = int(gov["epoch"])
-                except Exception:
-                    pass
-
             # Compatibilidad por si llega mensaje de formato simple
             if not performative:
                 if asunto == "hielo":
@@ -2415,20 +2742,7 @@ class EquipoA(_EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _
                     performative = "INFORM"
 
             # Manejo por ontología y performativa
-            if ontology == "governance":
-                if performative == "INFORM":
-                    if content.get("tipo") == "telemetria":
-                        mem.telemetria_gov_recibida[emisor] = {
-                            **content,
-                            "tick": tick,
-                        }
-                    elif "politica" in content:
-                        ep = int(content.get("epoch", 0))
-                        if ep > mem.politica_epoch:
-                            mem.politica_actual = PoliticaGlobal(content["politica"])
-                            mem.politica_epoch = ep
-
-            elif ontology == "resource-discovery" and performative == "INFORM":
+            if ontology == "resource-discovery" and performative == "INFORM":
                 self._recibir_recurso_fresco(unidad, percepcion, mem, emisor, content)
 
             elif ontology == self._ontologia_auxilio:
@@ -2650,228 +2964,7 @@ class EquipoA(_EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _
         self._adjudicar_reservado(unidad, percepcion, api, mem)
 
 
-    def _enviar_telemetria_gobernanza(
-        self, unidad: UnidadVista, percepcion: Percepcion, api: Any, mem: MemoriaAgente
-    ) -> None:
-        """Los 3 representantes envían telemetría compacta al ModeradorConsenso."""
-        tick = percepcion.tick
-        if tick < 18:
-            return
-        moderador_id = f"{self.letra}_rover_0"
-        if unidad.id == moderador_id:
-            return
 
-        rol_id_map = {
-            f"{self.letra}_expl_0": "ExploradorJefe",
-            f"{self.letra}_rover_1": "OficialLogistica",
-            f"{self.letra}_rec_0": "OficialSeguridad",
-        }
-        rol = rol_id_map.get(unidad.id)
-        if rol is None:
-            return
-
-        intervalo = 60 if not percepcion.fase_final else 35
-        if tick - mem.ultimo_tick_gov_envio < intervalo:
-            return
-        mem.ultimo_tick_gov_envio = tick
-
-        if rol == "ExploradorJefe":
-            vetas_ricas = sum(1 for c in mem.hielo.values() if c.cantidad >= 4)
-            datos_tel = {
-                "tipo": "telemetria",
-                "rol": rol,
-                "hielo_conocido": len(mem.hielo),
-                "vetas_ricas": vetas_ricas,
-                "cobertura_local": len(mem.celdas_visitadas),
-            }
-        elif rol == "OficialLogistica":
-            datos_tel = {
-                "tipo": "telemetria",
-                "rol": rol,
-                "bateria": round(unidad.bateria, 1),
-                "carga": unidad.carga,
-                "rovers_activos_vistos": len(mem.contactos_rovers),
-            }
-        else:
-            datos_tel = {
-                "tipo": "telemetria",
-                "rol": rol,
-                "tormentas_vistas": len(mem.tormentas),
-                "restos_conocidos": len(mem.restos),
-                "bajas_conocidas": len(mem.bajas_conocidas),
-            }
-
-        self._enviar_acl(
-            api,
-            mem,
-            moderador_id,
-            "INFORM",
-            "governance",
-            f"gov_tel_{rol}_{tick}",
-            datos_tel,
-            asunto_legado="gov_telemetria",
-        )
-
-    def _deliberar_autogen_y_propagar(
-        self, unidad: UnidadVista, percepcion: Percepcion, api: Any, mem: MemoriaAgente
-    ) -> None:
-        """
-        Ejecuta el protocolo de consenso deliberativo inspirado en AutoGen
-        entre 4 roles especializados en < 1 ms (sin llamadas bloqueantes) y
-        resuelve empates con matriz de comparación por pares Copeland.
-        """
-        moderador_id = f"{self.letra}_rover_0"
-        if unidad.id != moderador_id:
-            return
-
-        tick = percepcion.tick
-        ultimo_ciclo = self.historial_consenso[-1]["tick"] if self.historial_consenso else -999
-        if not percepcion.fase_final and (tick < 30 or tick - ultimo_ciclo < 45):
-            return
-        if percepcion.fase_final and mem.politica_actual == PoliticaGlobal.REPLIEGUE_FINAL:
-            return
-
-        # Evidencia local + telemetría recibida vía FIPA-ACL
-        tel_expl = mem.telemetria_gov_recibida.get(f"{self.letra}_expl_0", {})
-        tel_log = mem.telemetria_gov_recibida.get(f"{self.letra}_rover_1", {})
-        tel_seg = mem.telemetria_gov_recibida.get(f"{self.letra}_rec_0", {})
-
-        hielo_visto = max(len(mem.hielo), int(tel_expl.get("hielo_conocido", 0)))
-        vetas_ricas = int(tel_expl.get("vetas_ricas", 0))
-        restos_visto = max(len(mem.restos), int(tel_seg.get("restos_conocidos", 0)))
-        bajas = max(len(mem.bajas_conocidas), int(tel_seg.get("bajas_conocidas", 0)))
-        tormentas = max(len(mem.tormentas), int(tel_seg.get("tormentas_vistas", 0)))
-        bat_prom = (unidad.bateria + float(tel_log.get("bateria", unidad.bateria))) * 0.5
-
-        # --- Ronda 1: Propuestas iniciales por rol ---
-        def score_rol(rol: str, ronda: int, criticas: Dict[str, str]) -> List[str]:
-            # Scores por política para el rol dado
-            s: Dict[str, float] = {p: 0.0 for p in POLITICAS_ORDEN}
-
-            if percepcion.fase_final:
-                s["REPLIEGUE_FINAL"] += 100.0
-
-            if rol == "ExploradorJefe":
-                s["EXPANSION_AGRESIVA"] += 3.0 + vetas_ricas * 0.8 + (2.0 if tick < 350 else 0.0)
-                s["AHORRO_ENERGETICO"] += 2.2 + (2.5 if tick >= 350 and hielo_visto > 3 else 0.0)
-                s["SUPERVIVENCIA_CARRONA"] += 0.5 + restos_visto * 0.6
-                s["REPLIEGUE_FINAL"] += 4.0 if (tick > 250 and hielo_visto == 0) else 0.0
-            elif rol == "OficialLogistica":
-                s["AHORRO_ENERGETICO"] += 3.5 + (2.0 if bat_prom < 75.0 else 0.5)
-                s["EXPANSION_AGRESIVA"] += 2.5 if (vetas_ricas >= 2 and bat_prom > 70.0) else 1.0
-                s["SUPERVIVENCIA_CARRONA"] += 1.2 + restos_visto * 0.7
-                s["REPLIEGUE_FINAL"] += 1.5 if tick > 450 and hielo_visto == 0 else 0.0
-            elif rol == "OficialSeguridad":
-                s["SUPERVIVENCIA_CARRONA"] += 1.0 + bajas * 1.8 + min(3, restos_visto) * 0.45
-                s["AHORRO_ENERGETICO"] += 3.0 + tormentas * 1.3
-                s["EXPANSION_AGRESIVA"] += 2.2 if (bajas == 0 and tormentas == 0) else 0.4
-                s["REPLIEGUE_FINAL"] += 1.8 if tormentas >= 3 else 0.0
-            else:  # ModeradorConsenso
-                s["AHORRO_ENERGETICO"] += 3.0
-                s["EXPANSION_AGRESIVA"] += 2.4 if tick < 250 else 1.0
-                s["SUPERVIVENCIA_CARRONA"] += 1.5 + bajas * 1.0
-                s["REPLIEGUE_FINAL"] += 2.5 if (tick > 400 and hielo_visto == 0) else 0.0
-
-            # Ronda 2: Ajuste por crítica cruzada de pares
-            if ronda == 2:
-                if criticas.get("OficialSeguridad") in ("SUPERVIVENCIA_CARRONA", "AHORRO_ENERGETICO"):
-                    s["EXPANSION_AGRESIVA"] -= 0.9
-                    s[criticas["OficialSeguridad"]] += 0.8
-                if criticas.get("ExploradorJefe") == "EXPANSION_AGRESIVA" and vetas_ricas >= 3:
-                    s["EXPANSION_AGRESIVA"] += 0.9
-
-            return sorted(POLITICAS_ORDEN, key=lambda p: (-s[p], POLITICAS_ORDEN.index(p)))
-
-        roles = ("ExploradorJefe", "OficialLogistica", "OficialSeguridad", "ModeradorConsenso")
-        ronda1: Dict[str, List[str]] = {r: score_rol(r, 1, {}) for r in roles}
-        propuestas_r1 = {r: ord_r[0] for r, ord_r in ronda1.items()}
-
-        # --- Ronda 2: Crítica y revisión ---
-        ronda2: Dict[str, List[str]] = {r: score_rol(r, 2, propuestas_r1) for r in roles}
-        votos_primarios: Dict[str, int] = {}
-        for ord_r in ronda2.values():
-            votos_primarios[ord_r[0]] = votos_primarios.get(ord_r[0], 0) + 1
-
-        # Matriz de comparación por pares (Copeland) sobre rankings revisados
-        matriz_pares: Dict[str, Dict[str, int]] = {
-            p1: {p2: 0 for p2 in POLITICAS_ORDEN} for p1 in POLITICAS_ORDEN
-        }
-        for ord_r in ronda2.values():
-            pos_rank = {p: idx for idx, p in enumerate(ord_r)}
-            for p1 in POLITICAS_ORDEN:
-                for p2 in POLITICAS_ORDEN:
-                    if p1 != p2 and pos_rank[p1] < pos_rank[p2]:
-                        matriz_pares[p1][p2] += 1
-
-        copeland: Dict[str, float] = {p: 0.0 for p in POLITICAS_ORDEN}
-        for p1 in POLITICAS_ORDEN:
-            for p2 in POLITICAS_ORDEN:
-                if p1 == p2:
-                    continue
-                if matriz_pares[p1][p2] > matriz_pares[p2][p1]:
-                    copeland[p1] += 1.0
-                elif matriz_pares[p1][p2] == matriz_pares[p2][p1]:
-                    copeland[p1] += 0.5
-
-        mejor_primario = max(votos_primarios.items(), key=lambda kv: kv[1])
-        hubo_consenso_directo = mejor_primario[1] >= 3
-        if hubo_consenso_directo:
-            ganadora = mejor_primario[0]
-            metodo_resolucion = "Consenso AutoGen (>=3/4)"
-        else:
-            ganadora = max(
-                POLITICAS_ORDEN,
-                key=lambda p: (copeland[p], votos_primarios.get(p, 0), -POLITICAS_ORDEN.index(p)),
-            )
-            metodo_resolucion = "Desempate Copeland"
-
-        nueva_pol = PoliticaGlobal(ganadora)
-        cambio = nueva_pol != mem.politica_actual
-        if cambio or not self.historial_consenso:
-            mem.politica_actual = nueva_pol
-            mem.politica_epoch += 1
-
-        self.historial_consenso.append(
-            {
-                "tick": tick,
-                "epoch": mem.politica_epoch,
-                "ganadora": ganadora,
-                "metodo": metodo_resolucion,
-                "evidencia": {
-                    "hielo_visto": hielo_visto,
-                    "vetas_ricas": vetas_ricas,
-                    "restos": restos_visto,
-                    "bajas": bajas,
-                    "tormentas": tormentas,
-                    "bat_prom": round(bat_prom, 1),
-                    "fase_final": percepcion.fase_final,
-                },
-                "ronda1_top": propuestas_r1,
-                "ronda2_rankings": ronda2,
-                "copeland": copeland,
-            }
-        )
-
-        # Propagar cambio de política vía FIPA-ACL a representantes clave (fan-out acotado)
-        if cambio:
-            destinos = [
-                f"{self.letra}_expl_0",
-                f"{self.letra}_expl_1",
-                f"{self.letra}_rover_1",
-                f"{self.letra}_rec_0",
-            ]
-            for d in destinos:
-                if d != unidad.id:
-                    self._enviar_acl(
-                        api,
-                        mem,
-                        d,
-                        "INFORM",
-                        "governance",
-                        f"gov_policy_{mem.politica_epoch}",
-                        {"politica": ganadora, "epoch": mem.politica_epoch},
-                        asunto_legado="gov_politica",
-                    )
 
     def _pesos_dinamicos(self, mem: MemoriaAgente) -> Tuple[float, float, float, float]:
         """Retorna (w1, w2, w3, w4) modulados por la política global vigente."""
@@ -3235,11 +3328,8 @@ class EquipoA(_EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _
             if mem.subastas_activas:
                 self._adjudicar_subastas_cnp(unidad, percepcion, api, mem)
 
-            # Sesión 5: Telemetría y consenso deliberativo AutoGen acotado
-            self._enviar_telemetria_gobernanza(unidad, percepcion, api, mem)
-            self._deliberar_autogen_y_propagar(unidad, percepcion, api, mem)
-
-            # Mecánica obligatoria de batería baja (<= 25%)
+            # Sesión 5: Boletas pagadas y autoridad con vigencia.
+            self._paso_gobierno(unidad, percepcion, api, mem)
             unidad = self._vista_saldo_rol(unidad, mem)
             prioridad = self._prioridad_rol(unidad, percepcion, api, mem)
             if prioridad is not None:
@@ -3305,6 +3395,6 @@ class EquipoA(_EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _
             "ticks": n,
             "comms": dict(self.stats_comms),
             "cnp": dict(self.stats_cnp),
-            "consensos": len(self.historial_consenso),
+            "consensos": sum(t.get("estado") == "elegida" for t in self.historial_consenso),
             "transiciones_fsm": len(self.transiciones_fsm),
         }
