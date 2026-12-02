@@ -20,10 +20,10 @@ Concepto Core — Economía de Retorno Marginal por Anillos Concéntricos (ΔRat
      Explota el costo plano de -0.5% por mensaje agrupando de 2 a 4 vetas
      cercanas (+ trazas de tormenta) en un único boletín comprimido, con
      tablas de cooldown, deduplicación y direccionamiento selectivo.
-  4. Subasta Inversa de Vickrey por Lotes (`Bundle CFP`) y Triaje de Rescates:
+  4. CNP basado en costo por Lotes (`Bundle CFP`) y Triaje de Rescates:
      Licitación descentralizada de micro-clústeres de vetas donde los rovers
-     pujan verazmente el costo energético de su ruta encadenada (gana el menor
-     costo y se registra el 2.º menor costo Vickrey) + triaje de recargadores
+     proponen el costo heurístico de su ruta encadenada (gana el menor
+     costo, sin pagos ni garantía de veracidad) + triaje de recargadores
      desde base priorizando rovers con mayor carga en riesgo.
   5. Elección Social (Condorcet / Copeland con Pesos Epistémicos por Crisis):
      Cuatro representantes (`ExploradorAnular`, `EconomistaMarginal`,
@@ -76,7 +76,7 @@ TTL_HIELO = 90
 TTL_RESTOS = 70
 TTL_TORMENTA = 14
 TTL_CONTACTO = 95
-TTL_RESERVA_VICKREY = 34
+TTL_RESERVA_CNP = 34
 MAX_EXPANSIONES_ASTAR = 24
 DECAY_LAMBDA = 0.015
 
@@ -146,9 +146,9 @@ class TrazaTormenta:
 
 
 @dataclass
-class SubastaVickrey:
+class SubastaCNP:
     conversation_id: str
-    tipo: str  # "lote_hielo" | "rescate"
+    tipo: str  # "lote_hielo" | "restos" | "rescate"
     objetivo_keys: List[Any]
     datos: Dict[str, Any]
     tick_inicio: int
@@ -219,7 +219,7 @@ class MemoriaColmena:
     ultimo_ping_recarga: int = -999
     esperando_agree_rescate: bool = False
 
-    subastas_activas: Dict[str, SubastaVickrey] = field(default_factory=dict)
+    subastas_activas: Dict[str, SubastaCNP] = field(default_factory=dict)
     reservas_ajenas: Dict[Any, int] = field(default_factory=dict)
     rovers_ocupados_hasta: Dict[str, int] = field(default_factory=dict)
 
@@ -500,7 +500,7 @@ class _ReservasMixin:
                        for a in mem.adjudicaciones_contrato.values())
 
     def _adjudicar_reservado(self, unidad, percepcion, api, mem):
-        stats = getattr(self, "stats_vickrey", None) or self.stats_cnp
+        stats = self.stats_cnp
         for conv, sub in list(mem.subastas_activas.items()):
             if (not sub.cerrada and percepcion.tick < sub.tick_cierre
                     and len(sub.propuestas) < len(sub.candidatos_enviados)):
@@ -1197,24 +1197,21 @@ class _ContratosMixin:
 class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
     """
     Facción COLMENA: limpieza en anillos concéntricos guiada por retorno
-    marginal (ΔRatio), boletines FIPA-ACL por lotes, subasta inversa de
-    Vickrey por lotes y elección social Condorcet/Copeland ponderada por crisis.
+    marginal (ΔRatio), boletines FIPA-ACL por lotes, CNP por lotes y elección social Condorcet/Copeland ponderada por crisis.
     """
 
-    _ontologia_contrato = 'vickrey-bundle'
+    _ontologia_contrato = 'cnp-bundle'
     _ontologia_auxilio = 'rescue-triage'
     _campo_contrato = 'tipo_sub'
-    _tipos_contrato = {'lote_hielo': 'hielo', 'rescate': 'rescate'}
+    _tipos_contrato = {'lote_hielo': 'hielo', 'restos': 'restos', 'rescate': 'rescate'}
 
     nombre: str = "COLMENA"
 
     def _subastar_auxilio(self, unidad, percepcion, api, mem, contenido):
-        if len(mem.contactos_recargadores) < 2:
-            return None
-        if unidad.carga < 2:
+        if self.disable_cnp or len(mem.contactos_recargadores) < 2:
             return None
         anteriores = set(mem.subastas_activas)
-        lanzada = self._iniciar_subasta_vickrey_rescate(
+        lanzada = self._iniciar_subasta_cnp_rescate(
             unidad, percepcion, api, mem, contenido
         )
         nuevas = set(mem.subastas_activas) - anteriores
@@ -1222,6 +1219,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
 
     def __init__(self) -> None:
         super().__init__()
+        self.disable_cnp = False
         self._agentes: Dict[str, MemoriaColmena] = {}
         self._ids_por_rol: Dict[str, List[str]] = {
             "rover": [],
@@ -1239,9 +1237,10 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
             "por_performativa": {},
             "por_ontologia": {},
         }
-        self.stats_vickrey: Dict[str, int] = {
+        self.stats_cnp: Dict[str, int] = {
             "cfp_lote_enviados": 0,
             "cfp_rescate_enviados": 0,
+            "cfp_restos_enviados": 0,
             "propose_recibidos": 0,
             "accept_enviados": 0,
             "reject_enviados": 0,
@@ -1269,9 +1268,10 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
             "por_performativa": {},
             "por_ontologia": {},
         }
-        self.stats_vickrey = {
+        self.stats_cnp = {
             "cfp_lote_enviados": 0,
             "cfp_rescate_enviados": 0,
+            "cfp_restos_enviados": 0,
             "propose_recibidos": 0,
             "accept_enviados": 0,
             "reject_enviados": 0,
@@ -1710,13 +1710,13 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
                     unidad, percepcion, api, mem, emisor, performative, conv_id, content
                 )
 
-            elif ontology == "vickrey-bundle":
-                self._manejar_mensaje_vickrey(
+            elif ontology == "cnp-bundle":
+                self._manejar_mensaje_cnp(
                     unidad, percepcion, api, mem, emisor, performative, conv_id, content
                 )
 
     # -------------------------------------------------------------------------
-    # Sesión 4: Subasta Inversa de Vickrey por Lotes y Triaje de Rescates
+    # Sesión 4: CNP basado en costo por Lotes y Triaje de Rescates
     # -------------------------------------------------------------------------
     def _ordenar_ruta_lote(
         self, origen: Tuple[int, int], lote: List[Dict[str, Any]]
@@ -1736,7 +1736,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
             actual = pos_sig
         return ruta, dist_total, hielo_total
 
-    def _calcular_costo_puja_vickrey(
+    def _calcular_costo_puja_cnp(
         self, unidad: UnidadVista, percepcion: Percepcion, mem: MemoriaColmena, content: Dict[str, Any]
     ) -> Optional[float]:
         tipo_sub = content.get("tipo_sub")
@@ -1796,9 +1796,19 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
                 - 1.8 * extraible
             )
 
+        if tipo_sub == "restos" and unidad.tipo == "rover":
+            pos = tuple(content["pos"])
+            distancia = distancia_chebyshev(unidad.pos, pos)
+            vuelta = max(0, distancia_chebyshev(pos, percepcion.base_pos) - 2)
+            if (unidad.carga or unidad.bateria >= 88 or unidad.bateria <= UMBRAL_BATERIA_BAJA + 6
+                    or unidad.bateria - distancia - vuelta <= UMBRAL_BATERIA_BAJA):
+                return None
+            riesgo = self._riesgo_tormenta_segmento(unidad.pos, pos, mem, percepcion.tick)
+            return (1.3 * distancia + 5 * riesgo + 0.12 * (100 - unidad.bateria)
+                    - min(content["combustible"], 100 - unidad.bateria))
         return None
 
-    def _manejar_mensaje_vickrey(
+    def _manejar_mensaje_cnp(
         self,
         unidad: UnidadVista,
         percepcion: Percepcion,
@@ -1840,10 +1850,11 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
                     or emisor not in subasta.candidatos_enviados
                     or any(p["postor"] == emisor for p in subasta.propuestas)):
                 return
-            valor = content.get("cost", content.get("bid"))
+            valor = content.get("cost")
             if (not isinstance(valor, (int, float)) or not math.isfinite(valor)
                     or not isinstance(content.get("bateria"), (int, float))
-                    or not math.isfinite(content["bateria"])):
+                    or not math.isfinite(content["bateria"])
+                    or not 0 <= content["bateria"] <= 100):
                 return
         elif performative == "REJECT_PROPOSAL":
             if (clave not in mem.propuestas_contrato
@@ -1854,16 +1865,16 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
             del mem.propuestas_contrato[clave]
             mem.contratos_cerrados[clave] = {"estado": "rechazado", "tick": tick}
         if performative == "CFP":
-            if unidad.bateria <= 15.0:
+            if self.disable_cnp or unidad.bateria <= 15.0:
                 return
-            costo = self._calcular_costo_puja_vickrey(unidad, percepcion, mem, content)
+            costo = self._calcular_costo_puja_cnp(unidad, percepcion, mem, content)
             if costo is not None:
                 enviado = self._enviar_acl(
                     api,
                     mem,
                     emisor,
                     "PROPOSE",
-                    "vickrey-bundle",
+                    "cnp-bundle",
                     conv_id,
                     {
                         "cost": round(costo, 4),
@@ -1871,7 +1882,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
                         "pos": unidad.pos,
                         "tipo_sub": content.get("tipo_sub"),
                     },
-                    asunto_legado="vickrey_propose",
+                    asunto_legado="cnp_propose",
                 )
                 if enviado:
                     mem.propuestas_contrato[clave] = {
@@ -1882,7 +1893,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
         elif performative == "PROPOSE":
             sub = mem.subastas_activas.get(conv_id)
             if sub is not None and not sub.cerrada:
-                self.stats_vickrey["propose_recibidos"] += 1
+                self.stats_cnp["propose_recibidos"] += 1
                 sub.propuestas.append(
                     {
                         "postor": emisor,
@@ -1897,7 +1908,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
                 self._instalar_reserva(mem, reserva)
 
 
-    def _iniciar_subasta_vickrey_lote(
+    def _iniciar_subasta_cnp_lote(
         self,
         unidad: UnidadVista,
         percepcion: Percepcion,
@@ -1905,8 +1916,8 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
         mem: MemoriaColmena,
         lote: List[Dict[str, Any]],
     ) -> bool:
-        """Lanza un único Bundle CFP de Vickrey (2–4 vetas) a K=2 rovers cercanos."""
-        if unidad.bateria <= 18.0 or len(mem.subastas_activas) >= 2 or not lote:
+        """Lanza un único Bundle CFP de CNP (2–4 vetas) a K=2 rovers cercanos."""
+        if self.disable_cnp or unidad.bateria <= 18.0 or len(mem.subastas_activas) >= 2 or not lote:
             return False
 
         tick = percepcion.tick
@@ -1927,13 +1938,14 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
             for uid, info in mem.contactos_rovers.items()
             if info[2] == "activo"
             and info[1] > UMBRAL_BATERIA_BAJA + 10.0
+            and tick - info[3] <= 40
             and mem.rovers_ocupados_hasta.get(uid, -1) < tick
             and distancia_chebyshev(pos_ref, info[0]) <= 26
         ]
-        elegibles.sort(key=lambda x: x[0])
+        elegibles.sort(key=lambda x: (x[0], x[1]))
         candidatos = [uid for _, uid in elegibles[:2]]
 
-        conv_id = f"vk_lote_{unidad.id}_{tick}"
+        conv_id = f"cnp_lote_{unidad.id}_{tuple(tuple(it['pos']) for it in lote_libre)}_{tick}"
         trazas_torm = [
             [round(t.fx, 1), round(t.fy, 1), round(t.vx, 2), round(t.vy, 2), t.radio]
             for t in mem.tormentas[:3]
@@ -1947,16 +1959,16 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
                     mem,
                     dest_id,
                     "CFP",
-                    "vickrey-bundle",
+                    "cnp-bundle",
                     conv_id,
                     {"tipo_sub": "lote_hielo", "lote": lote_libre, "pos": pos_ref},
-                    asunto_legado="vickrey_cfp",
+                    asunto_legado="cnp_cfp",
                 ):
                     enviados.append(dest_id)
-                    self.stats_vickrey["cfp_lote_enviados"] += 1
+                    self.stats_cnp["cfp_lote_enviados"] += 1
             if enviados:
                 keys = [("hielo", tuple(it["pos"])) for it in lote_libre]
-                mem.subastas_activas[conv_id] = SubastaVickrey(
+                mem.subastas_activas[conv_id] = SubastaCNP(
                     conversation_id=conv_id,
                     tipo="lote_hielo",
                     objetivo_keys=keys,
@@ -1985,7 +1997,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
             self.stats_comms["vetas_empaquetadas"] += len(lote_libre)
         return n > 0
 
-    def _iniciar_subasta_vickrey_rescate(
+    def _iniciar_subasta_cnp_rescate(
         self, unidad: UnidadVista, percepcion: Percepcion, api: Any, mem: MemoriaColmena, contenido=None
     ) -> bool:
         """Subasta de triaje entre recargadores cercanos ponderando carga en riesgo."""
@@ -1993,19 +2005,20 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
         if not self._subasta_reservable(mem, (("rescate", unidad.id),)):
             return False
         contenido = contenido or {}
-        if len(mem.subastas_activas) >= 2:
+        if self.disable_cnp or len(mem.subastas_activas) >= 2:
             return False
         elegibles = [
             (distancia_chebyshev(unidad.pos, info[0]), uid)
             for uid, info in mem.contactos_recargadores.items()
             if info[1] > UMBRAL_BATERIA_BAJA + 10.0
+                and info[2] == "activo" and tick - info[3] <= 40
         ]
-        elegibles.sort(key=lambda x: x[0])
+        elegibles.sort(key=lambda x: (x[0], x[1]))
         candidatos = [uid for _, uid in elegibles[:2]]
         if not candidatos:
             return False
 
-        conv_id = f"vk_resc_{unidad.id}_{tick}"
+        conv_id = f"cnp_rescate_{unidad.id}_{tick}"
         enviados: List[str] = []
         for dest_id in candidatos:
             if self._enviar_acl(
@@ -2013,7 +2026,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
                 mem,
                 dest_id,
                 "CFP",
-                "vickrey-bundle",
+                "cnp-bundle",
                 conv_id,
                 {
                     **contenido,
@@ -2022,14 +2035,14 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
                     "pos": unidad.pos,
                     "carga_rover": unidad.carga,
                 },
-                asunto_legado="vickrey_rescate_cfp",
+                asunto_legado="cnp_rescate_cfp",
             ):
                 enviados.append(dest_id)
-                self.stats_vickrey["cfp_rescate_enviados"] += 1
+                self.stats_cnp["cfp_rescate_enviados"] += 1
         if not enviados:
             return False
 
-        mem.subastas_activas[conv_id] = SubastaVickrey(
+        mem.subastas_activas[conv_id] = SubastaCNP(
             conversation_id=conv_id,
             tipo="rescate",
             objetivo_keys=[("rescate", unidad.id)],
@@ -2040,7 +2053,28 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
         )
         return True
 
-    def _adjudicar_subastas_vickrey(
+    def _iniciar_subasta_cnp_restos(self, unidad, percepcion, api, mem, datos):
+        tick = percepcion.tick
+        clave = ("restos", datos["id"])
+        if (self.disable_cnp or unidad.bateria <= 18 or len(mem.subastas_activas) >= 2
+                or not self._subasta_reservable(mem, (clave,))):
+            return False
+        candidatos = sorted((distancia_chebyshev(tuple(datos["pos"]), info[0]), uid)
+            for uid, info in mem.contactos_rovers.items()
+            if info[2] == "activo" and UMBRAL_BATERIA_BAJA + 10 < info[1] < 88
+            and tick - info[3] <= 40)
+        conv = f"cnp_restos_{unidad.id}_{datos['id']}_{tick}"
+        enviados = [uid for _, uid in candidatos[:2] if self._enviar_acl(
+            api, mem, uid, "CFP", self._ontologia_contrato, conv,
+            {"tipo_sub": "restos", **datos})]
+        if not enviados:
+            return False
+        self.stats_cnp["cfp_restos_enviados"] += len(enviados)
+        mem.subastas_activas[conv] = SubastaCNP(conv, "restos", [clave], dict(datos),
+                                              tick, tick + 4, enviados)
+        return True
+
+    def _adjudicar_subastas_cnp(
         self, unidad: UnidadVista, percepcion: Percepcion, api: Any, mem: MemoriaColmena
     ) -> None:
         self._adjudicar_reservado(unidad, percepcion, api, mem)
@@ -2471,7 +2505,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
                 or (tick - semilla_t >= 3 and total_lote >= 3)
             )
             if listo:
-                if self._iniciar_subasta_vickrey_lote(unidad, percepcion, api, mem, cluster):
+                if self._iniciar_subasta_cnp_lote(unidad, percepcion, api, mem, cluster):
                     for it in cluster:
                         p = tuple(it["pos"])
                         mem.cooldowns[("hielo", p)] = tick
@@ -2504,6 +2538,13 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
     ) -> Optional[Tuple[Any, ...]]:
         if unidad.tipo in ("dron_explorador", "dron_recarga"):
             self._acumular_y_despachar_lotes_dron(unidad, percepcion, api, mem)
+            if not percepcion.fase_final:
+                for r in sorted(percepcion.restos_visible, key=lambda r: -r.get("combustible", 10)):
+                    if self._pasa_filtro(mem, ("restos_cnp", r["id"]), percepcion.tick, 24):
+                        self._iniciar_subasta_cnp_restos(unidad, percepcion, api, mem,
+                            {"id": r["id"], "pos": tuple(r["pos"]),
+                             "combustible": r.get("combustible", 10)})
+                        break
             return None
 
         if not percepcion.restos_visible or percepcion.fase_final:
@@ -2810,7 +2851,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
             self._procesar_mensajes_acl(unidad, percepcion, api, mem)
 
             if mem.subastas_activas:
-                self._adjudicar_subastas_vickrey(unidad, percepcion, api, mem)
+                self._adjudicar_subastas_cnp(unidad, percepcion, api, mem)
 
             self._enviar_telemetria_gobernanza(unidad, percepcion, api, mem)
             self._votar_condorcet_copeland(unidad, percepcion, api, mem)
@@ -2868,7 +2909,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
             "max_ms": turnos[-1],
             "ticks": n,
             "comms": dict(self.stats_comms),
-            "vickrey": dict(self.stats_vickrey),
+            "cnp": dict(self.stats_cnp),
             "votaciones": len(self.historial_votaciones),
             "transiciones_fsm": len(self.transiciones_fsm),
         }

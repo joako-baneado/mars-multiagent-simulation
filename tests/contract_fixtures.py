@@ -4,6 +4,7 @@ from dataclasses import fields
 
 from equipo_base import UnidadVista, distancia_chebyshev
 from equipoA import EquipoA
+from equipoB import EquipoB
 from equipoC import EquipoC
 from equipoD import EquipoD
 from simulador import BASES_EQUIPO, RestosSim
@@ -47,13 +48,13 @@ class ContractScenario:
             if team == "C":
                 return {"tipo_sub": "lote_hielo", "pos": self.target,
                         "lote": [{"pos": self.target, "cantidad": 5}]}
-            return {"tipo_tarea": "hielo" if team == "A" else "hielo_sigilo",
+            return {"tipo_tarea": "hielo" if team in ("A", "B") else "hielo_sigilo",
                     "pos": self.target, "cantidad": 5}
         if self.kind == "restos":
             self.sim.restos["restos_audit"] = RestosSim(
                 "restos_audit", self.target, "B", "rover", 20,
             )
-            return {"tipo_tarea": "restos" if team == "A" else "soporte_carrona",
+            return {self.team._campo_contrato: ("restos" if team in ("A", "B", "C") else "soporte_carrona"),
                     "pos": self.target, "id": "restos_audit", "combustible": 20}
         rover = make_unit(team + "_rover_7", pos=self.target, bateria=20,
                           estado="esperando_recarga")
@@ -103,13 +104,18 @@ class ContractScenario:
         self.manager.contactos_rovers[self.worker_id] = (
             self.worker.pos, self.worker.bateria, self.worker.estado, 100,
         )
+        if self.letter == "C" and self.kind == "restos":
+            return self.team._iniciar_subasta_cnp_restos(
+                view, perception, self.api, self.manager, self.data)
         if self.letter == "C":
-            return self.team._iniciar_subasta_vickrey_lote(
+            return self.team._iniciar_subasta_cnp_lote(
                 view, perception, self.api, self.manager, self.data["lote"],
             )
         return self.team._iniciar_subasta_cnp(
             view, perception, self.api, self.manager, self.data["tipo_tarea"],
-            ("hielo", self.target), self.data,
+            (("restos", self.data["id"]) if self.kind == "restos"
+             else ("rescate", self.data["rover_id"]) if self.kind == "rescate"
+             else ("hielo", self.target)), self.data,
         )
 
     def send(self, perf, conv="audit-contract", data=None, tick=100, sender=None):

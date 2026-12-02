@@ -277,8 +277,6 @@ class RescueTests(unittest.TestCase):
 
     def test_cnp_winner_confirms_matching_request_and_spends_four_sends(self):
         for cls, letter in TEAMS:
-            if letter == "B":
-                continue  # No CNP in B until its separate implementation plan.
             with self.subTest(team=letter):
                 s = RescueScenario(cls, letter)
                 other = letter + "_rec_6"

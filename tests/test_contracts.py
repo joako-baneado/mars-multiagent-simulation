@@ -4,12 +4,13 @@ import unittest
 
 from equipo_base import distancia_chebyshev
 from equipoA import EquipoA
+from equipoB import EquipoB
 from equipoC import EquipoC
 from equipoD import EquipoD
 from tests.contract_fixtures import ContractScenario
 
 
-TEAMS = ((EquipoA, "A"), (EquipoC, "C"), (EquipoD, "D"))
+TEAMS = ((EquipoA, "A"), (EquipoB, "B"), (EquipoC, "C"), (EquipoD, "D"))
 
 
 class ContractTests(unittest.TestCase):
@@ -236,7 +237,7 @@ class ContractTests(unittest.TestCase):
                     (s.manager_id, "audit-contract")]["estado"], "completado")
 
     def test_remote_remains_contract_moves_and_consumes(self):
-        for cls, letter in ((EquipoA, "A"), (EquipoD, "D")):
+        for cls, letter in TEAMS:
             with self.subTest(team=letter):
                 s = ContractScenario(cls, letter, kind="restos", battery=65)
                 s.offer()

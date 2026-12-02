@@ -14,8 +14,8 @@ Estrategia principal — Blitz Central Agresivo + Encadenamiento 5/5:
     limpia el cuadrante propio con viajes cortos.
   - Encadenamiento agresivo 5/5 (radio Chebyshev <= 12) antes de retornar al
     perímetro de depósito (distancia_chebyshev <= 2 de base_pos).
-  - FIPA-ACL ultra-ligero: solo reporta vetas ricas (>= 3 u., cooldown 220) y
-    restos de rover (+20 u. cercanos, cooldown 260) por `api`, manteniendo la
+  - CNP selectivo por FIPA-ACL: subasta vetas ricas (>= 3 u.), restos de
+    rover (+20 u.) y rescates entre hasta dos postores por `api`, manteniendo la
     memoria espacial 100% aislada por agente (`_MemoriaRavager`).
 """
 
@@ -61,6 +61,8 @@ class _CreenciaHielo:
     cantidad: int
     tick_obs: int
 
+    origen: str = "local"
+
     def confianza(self, tick_actual: int) -> float:
         return math.exp(-DECAY_LAMBDA * max(0, tick_actual - self.tick_obs))
 
@@ -71,6 +73,7 @@ class _CreenciaRestos:
     pos: Tuple[int, int]
     combustible: int
     tick_obs: int
+    equipo_origen: str = "?"
 
 
 @dataclass
@@ -84,11 +87,35 @@ class _TrazaTormenta:
 
 
 @dataclass
+class SubastaCNP:
+    conversation_id: str
+    tipo: str  # "hielo" | "restos" | "rescate"
+    objetivo_key: Any
+    datos: Dict[str, Any]
+    tick_inicio: int
+    tick_cierre: int
+    candidatos_enviados: List[str] = field(default_factory=list)
+    propuestas: List[Dict[str, Any]] = field(default_factory=list)
+    cerrada: bool = False
+
+
+@dataclass
 class _MemoriaRavager:
     """Memoria espacial y de estado estrictamente privada para un agente."""
 
     uid: str
     tipo: str
+
+    tick_contrato: int = 0
+    estado_contrato: str = "ocioso"
+    propuestas_contrato: Dict[Any, Dict[str, Any]] = field(default_factory=dict)
+    contratos_cerrados: Dict[Any, Dict[str, Any]] = field(default_factory=dict)
+    adjudicaciones_contrato: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    subastas_activas: Dict[str, SubastaCNP] = field(default_factory=dict)
+    reservas_ajenas: Dict[Any, int] = field(default_factory=dict)
+    contrato_actual: Optional[Dict[str, Any]] = None
+    contactos_rovers: Dict[str, Any] = field(default_factory=dict)
+    contactos_recargadores: Dict[str, Any] = field(default_factory=dict)
 
     # Estado privado de auxilio y deduplicacion temporal.
     auxilio: Dict[str, Any] = field(default_factory=dict)
@@ -394,7 +421,7 @@ class _ReservasMixin:
                        for a in mem.adjudicaciones_contrato.values())
 
     def _adjudicar_reservado(self, unidad, percepcion, api, mem):
-        stats = getattr(self, "stats_vickrey", None) or self.stats_cnp
+        stats = self.stats_cnp
         for conv, sub in list(mem.subastas_activas.items()):
             if (not sub.cerrada and percepcion.tick < sub.tick_cierre
                     and len(sub.propuestas) < len(sub.candidatos_enviados)):
@@ -764,18 +791,586 @@ class _RescatesMixin:
         return ("mover", *self._paso_seguro(unidad.pos, pos, mem, percepcion.tick))
 
 
-class EquipoB(_ReservasMixin, _RescatesMixin, EquipoBase):
+class _ContratosMixin:
+    """Ciclo CNP privado por unidad, autocontenido para la entrega individual."""
+
+    def _contenido_contrato(self, mem, destino, performativa, ontologia, datos):
+        if ontologia != self._ontologia_contrato:
+            return datos
+        datos = dict(datos)
+        datos["destinatario"] = destino
+        datos["emitido_tick"] = mem.tick_contrato
+        datos["vence_tick"] = mem.tick_contrato + (
+            120 if performativa == "ACCEPT_PROPOSAL" else 12
+        )
+        if performativa == "ACCEPT_PROPOSAL":
+            tarea = self._tarea_contrato(datos)
+            if tarea:
+                datos["_reserva"] = self._crear_reserva(
+                    mem, self._claves_tarea(tarea), destino, datos.get("_conv_reserva", "")
+                )
+        return datos
+
+    def _tarea_contrato(self, content):
+        """Normaliza solo datos de tarea; ignora metadatos ACL y gobernanza."""
+        try:
+            tipo = self._tipos_contrato[content[self._campo_contrato]]
+
+            def posicion(value):
+                if (not isinstance(value, (list, tuple)) or len(value) != 2
+                        or any(type(v) is not int for v in value)):
+                    raise ValueError("Coordenada invalida")
+                if not all(0 <= value[i] < self.grid_size[i] for i in (0, 1)):
+                    raise ValueError("Fuera del mapa")
+                return tuple(value)
+
+            if tipo == "hielo":
+                lote = content.get("lote") if self._campo_contrato == "tipo_sub" else None
+                lote = lote if lote is not None else [content]
+                if not isinstance(lote, list) or not 1 <= len(lote) <= 4:
+                    return None
+                objetivos = []
+                for item in lote:
+                    cantidad = item["cantidad"]
+                    if type(cantidad) is not int or not 1 <= cantidad <= 5:
+                        return None
+                    objetivos.append((posicion(item["pos"]), cantidad))
+                if len({p for p, _ in objetivos}) != len(objetivos):
+                    return None
+                return {"tipo": tipo, "objetivos": tuple(objetivos)}
+            pos = posicion(content["pos"])
+            if tipo == "restos":
+                rid, combustible = content["id"], content["combustible"]
+                if not isinstance(rid, str) or not rid or combustible not in (10, 20):
+                    return None
+                return {"tipo": tipo, "pos": pos, "id": rid,
+                        "combustible": combustible}
+            rover = content["rover_id"]
+            if not isinstance(rover, str) or not rover.startswith(self.letra + "_rover_"):
+                return None
+            return {"tipo": tipo, "pos": pos, "rover_id": rover}
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def _sobre_contrato_valido(self, unidad, percepcion, emisor, conv_id, content):
+        if (not isinstance(content, dict) or not isinstance(conv_id, str) or not conv_id
+                or not isinstance(emisor, str) or emisor == unidad.id
+                or not emisor.startswith(self.letra + "_")
+                or content.get("destinatario") != unidad.id):
+            return False
+        inicio, fin = content.get("emitido_tick"), content.get("vence_tick")
+        return (type(inicio) is int and type(fin) is int
+                and inicio <= percepcion.tick <= fin <= inicio + 120)
+
+    def _preparar_contratos(self, unidad, percepcion, api, mem):
+        tick = percepcion.tick
+        mem.tick_contrato = tick
+        for clave, propuesta in list(mem.propuestas_contrato.items()):
+            if propuesta["hasta"] < tick:
+                mem.contratos_cerrados[clave] = {"estado": "expirado", "tick": tick}
+                del mem.propuestas_contrato[clave]
+        mem.contratos_cerrados = {
+            k: v for k, v in mem.contratos_cerrados.items() if tick - v["tick"] <= 240
+        }
+        mem.adjudicaciones_contrato = {
+            k: v for k, v in mem.adjudicaciones_contrato.items() if v["hasta"] >= tick
+        }
+        if mem.contrato_actual:
+            if percepcion.fase_final or unidad.bateria <= UMBRAL_BATERIA_BAJA:
+                self._cerrar_contrato(unidad, api, mem, "fallido", "seguridad")
+            elif tick > mem.contrato_actual["hasta"]:
+                self._cerrar_contrato(unidad, api, mem, "expirado", "plazo")
+
+    def _registrar_adjudicacion(self, mem, conv_id, destino, content):
+        tarea = self._tarea_contrato(content)
+        if tarea:
+            if (tarea["tipo"] == "rescate" and mem.auxilio
+                    and mem.auxilio.get("conversation_id") == conv_id):
+                mem.auxilio["rescatador"] = destino
+            mem.adjudicaciones_contrato[conv_id] = {
+                "postor": destino, "tarea": tarea, "hasta": mem.tick_contrato + 120,
+                "reserva": content["_reserva"], "confirmada": False,
+                "acuse_hasta": mem.tick_contrato + 6,
+            }
+
+    def _claves_tarea(self, tarea):
+        if tarea["tipo"] == "hielo":
+            return [("hielo", p) for p, _ in tarea["objetivos"]]
+        if tarea["tipo"] == "restos":
+            return [("restos", tarea["id"])]
+        return [("rescate", tarea["rover_id"])]
+
+    def _resultado_contrato(self, mem, emisor, conv_id, content, api=None):
+        adjudicacion = mem.adjudicaciones_contrato.get(conv_id)
+        if not adjudicacion or adjudicacion["postor"] != emisor:
+            return
+        if (adjudicacion["tarea"]["tipo"] == "rescate" and mem.auxilio
+                and mem.auxilio.get("conversation_id") == conv_id
+                and mem.auxilio.get("rescatador") == emisor
+                and content["estado"] != "completado"):
+            self._reintentar_auxilio(mem, mem.tick_contrato, "failure_cnp")
+        reserva = adjudicacion.get("reserva")
+        if api is not None and reserva and any(
+                k in mem.reservas_tareas
+                and self._token_reserva(mem.reservas_tareas[k]) == self._token_reserva(reserva)
+                for k in reserva["claves"]):
+            self._liberar_reserva(api, mem, reserva, destinos=(emisor,))
+        del mem.adjudicaciones_contrato[conv_id]
+        otras = {clave for a in mem.adjudicaciones_contrato.values()
+                 for clave in self._claves_tarea(a["tarea"])}
+        for clave in self._claves_tarea(adjudicacion["tarea"]):
+            if clave not in otras:
+                mem.reservas_ajenas.pop(clave, None)
+        mem.contratos_cerrados[(emisor, conv_id)] = {
+            "estado": content["estado"], "tick": mem.tick_contrato,
+        }
+
+    def _cerrar_contrato(self, unidad, api, mem, estado, motivo):
+        contrato = mem.contrato_actual
+        if contrato is None:
+            return
+        tarea = contrato["tarea"]
+        if contrato.get("reserva"):
+            self._liberar_reserva(api, mem, contrato["reserva"],
+                                 destinos=(contrato["clave"][0], *mem.contactos_reserva))
+        mem.contratos_cerrados[contrato["clave"]] = {
+            "estado": estado, "motivo": motivo, "tick": mem.tick_contrato,
+        }
+        mem.propuestas_contrato.pop(contrato["clave"], None)
+        mem.contrato_actual = None
+        if tarea["tipo"] == "hielo":
+            mem.objetivo_hielo = None
+            if hasattr(mem, "ruta_lote"):
+                mem.ruta_lote.clear()
+        elif tarea["tipo"] == "restos":
+            mem.objetivo_restos = None
+        else:
+            mem.rescate_actual = None
+        # Una notificacion terminal, nunca un bucle de reintentos ni difusion.
+        if unidad.bateria > 2.0:
+            self._enviar_acl(
+                api, mem, contrato["clave"][0],
+                "INFORM" if estado == "completado" else "FAILURE",
+                self._ontologia_contrato, contrato["clave"][1],
+                {"tipo": "resultado_contrato", "estado": estado, "motivo": motivo,
+                 "recogido": contrato["recogido"]},
+            )
+
+    def _aceptar_contrato(self, unidad, percepcion, api, mem, emisor, conv_id, content):
+        clave = (emisor, conv_id)
+        pendiente = mem.propuestas_contrato.get(clave)
+        tarea = self._tarea_contrato(content)
+        if (clave in mem.contratos_cerrados or not pendiente or not tarea
+                or pendiente["hasta"] < percepcion.tick or tarea != pendiente["tarea"]):
+            return
+        if mem.contrato_actual and mem.contrato_actual["clave"] == clave:
+            return  # Duplicado: no renovar plazos, memoria ni consumo.
+        ocupado = mem.contrato_actual is not None or (
+            tarea["tipo"] == "rescate" and mem.rescate_actual is not None
+        )
+        inseguro = (percepcion.fase_final or unidad.bateria <= UMBRAL_BATERIA_BAJA
+                    or unidad.estado in ("esperando_recarga", "consumiendo")
+                    or (tarea["tipo"] == "hielo" and unidad.carga >= unidad.capacidad))
+        if ocupado or inseguro:
+            mem.propuestas_contrato.pop(clave, None)
+            mem.contratos_cerrados[clave] = {"estado": "fallido", "tick": percepcion.tick}
+            if unidad.bateria > 2.0:
+                self._enviar_acl(
+                    api, mem, emisor, "FAILURE", self._ontologia_contrato, conv_id,
+                    {"tipo": "resultado_contrato", "estado": "fallido",
+                     "motivo": "ocupado" if ocupado else "seguridad"},
+                )
+            return
+        reserva = self._datos_reserva(content.get("_reserva"), percepcion.tick)
+        if (not reserva or reserva["gestor"] != emisor or reserva["titular"] != unidad.id
+                or reserva["conversacion"] != conv_id
+                or set(reserva["claves"]) != set(self._claves_tarea(tarea))):
+            return
+        if not self._instalar_reserva(mem, reserva):
+            mem.propuestas_contrato.pop(clave, None)
+            mem.contratos_cerrados[clave] = {"estado": "fallido", "tick": percepcion.tick}
+            self._enviar_acl(api, mem, emisor, "FAILURE", self._ontologia_contrato,
+                             conv_id, {"tipo": "resultado_contrato", "estado": "fallido",
+                                       "motivo": "reserva_en_conflicto"})
+            return
+        if mem.reserva_local:
+            self._liberar_reserva(api, mem, mem.reserva_local)
+            mem.reserva_local = None
+        mem.propuestas_contrato.pop(clave, None)
+        mem.contrato_actual = {
+            "clave": clave, "tarea": tarea, "estado": "adjudicado",
+            "reserva": reserva,
+            "hasta": min(content["vence_tick"], percepcion.tick + 120),
+            "carga_anterior": unidad.carga, "recogido": 0,
+            "cuota": min(sum(q for _, q in tarea.get("objetivos", ())),
+                         unidad.capacidad - unidad.carga),
+            "ultima_accion": None, "bateria_anterior": unidad.bateria,
+        }
+        self._enviar_reserva(api, mem, reserva,
+                             destinos=(emisor, *mem.contactos_reserva))
+        if tarea["tipo"] == "hielo":
+            for pos, cantidad in tarea["objetivos"]:
+                visible = distancia_chebyshev(unidad.pos, pos) <= RADIO_VISION[unidad.tipo]
+                if visible and not any((x, y) == pos and q > 0
+                                       for x, y, q in percepcion.hielo_visible):
+                    mem.hielo.pop(pos, None)
+                    continue
+                kwargs = dict(pos=pos, cantidad=cantidad,
+                              tick_obs=percepcion.tick, origen="cnp")
+                if hasattr(self, "_clasificar_anillo"):
+                    kwargs["anillo"] = self._clasificar_anillo(pos)
+                # Nunca reemplazar una observacion local del mismo turno.
+                if pos not in mem.hielo or mem.hielo[pos].tick_obs < percepcion.tick:
+                    mem.hielo[pos] = _CreenciaHielo(**kwargs)
+            mem.objetivo_hielo = tarea["objetivos"][0][0]
+            if hasattr(mem, "ruta_lote"):
+                mem.ruta_lote = [p for p, _ in tarea["objetivos"]]
+        elif tarea["tipo"] == "restos":
+            mem.restos[tarea["id"]] = _CreenciaRestos(
+                id=tarea["id"], pos=tarea["pos"], combustible=tarea["combustible"],
+                tick_obs=percepcion.tick, equipo_origen="?",
+            )
+            mem.objetivo_restos = {"id": tarea["id"], "pos": tarea["pos"]}
+        else:
+            if not self._aceptar_mision_auxilio(
+                    unidad, percepcion, api, mem, conv_id, content):
+                self._cerrar_contrato(unidad, api, mem, "fallido", "rescate_inviable")
+
+    def _accion_contrato(self, unidad, percepcion, api, mem):
+        contrato = mem.contrato_actual
+        if contrato is None:
+            return None
+        if not self._contrato_reservado(mem):
+            self._cerrar_contrato(unidad, api, mem, "fallido", "reserva_perdida")
+            return None
+        tick, tarea = percepcion.tick, contrato["tarea"]
+        if percepcion.fase_final or unidad.bateria <= UMBRAL_BATERIA_BAJA:
+            self._cerrar_contrato(unidad, api, mem, "fallido", "seguridad")
+            return None
+        if tick > contrato["hasta"]:
+            self._cerrar_contrato(unidad, api, mem, "expirado", "plazo")
+            return None
+        contrato["estado"] = "ejecutando"
+        anterior = contrato["ultima_accion"]
+        if tarea["tipo"] == "hielo":
+            contrato["recogido"] += max(0, unidad.carga - contrato["carga_anterior"])
+            contrato["carga_anterior"] = unidad.carga
+            if contrato["recogido"] >= contrato["cuota"]:
+                self._cerrar_contrato(unidad, api, mem, "completado", "carga_extraida")
+                return None
+            visibles = {(x, y): q for x, y, q in percepcion.hielo_visible}
+            candidatos = [p for p, _ in tarea["objetivos"] if p in mem.hielo
+                          and (distancia_chebyshev(unidad.pos, p)
+                               > RADIO_VISION[unidad.tipo] or visibles.get(p, 0) > 0)]
+            if not candidatos or unidad.carga >= unidad.capacidad:
+                self._cerrar_contrato(unidad, api, mem, "fallido", "recurso_agotado")
+                return None
+            pos = min(candidatos, key=lambda p: distancia_chebyshev(unidad.pos, p))
+            mem.objetivo_hielo = pos
+            mem.estado_contrato = "recolectando"
+            accion = ("extraer",) if unidad.pos == pos else None
+        elif tarea["tipo"] == "restos":
+            if unidad.estado == "consumiendo":
+                return ("esperar",)
+            if anterior and anterior[0] == "consumir_restos":
+                exito = unidad.bateria > contrato["bateria_anterior"]
+                self._cerrar_contrato(
+                    unidad, api, mem, "completado" if exito else "fallido",
+                    "consumo_terminado" if exito else "consumo_no_confirmado",
+                )
+                return None
+            pos = tarea["pos"]
+            cerca = distancia_chebyshev(unidad.pos, pos) <= RADIO_VISION[unidad.tipo]
+            if tarea["id"] not in mem.restos or (cerca and not any(
+                    r["id"] == tarea["id"] for r in percepcion.restos_visible)):
+                self._cerrar_contrato(unidad, api, mem, "fallido", "restos_agotados")
+                return None
+            mem.estado_contrato = "consumiendo_restos"
+            accion = (("consumir_restos", tarea["id"], "propia")
+                      if distancia_chebyshev(unidad.pos, pos) <= 1 else None)
+        else:
+            if anterior and anterior[0] == "recargar_aliado":
+                exito = unidad.carga_recarga == 0
+                self._cerrar_contrato(
+                    unidad, api, mem, "completado" if exito else "fallido",
+                    "recarga_realizada" if exito else "recarga_no_confirmada",
+                )
+                return None
+            if not mem.rescate_actual:
+                self._cerrar_contrato(unidad, api, mem, "fallido", "rescate_cancelado")
+                return None
+            decidir = getattr(self, "_decidir_dron_recarga_p", None)
+            accion = (decidir or self._decidir_recargador)(unidad, percepcion, api, mem)
+            contrato["ultima_accion"] = accion
+            return accion
+        if accion is None:
+            distancia = distancia_chebyshev(unidad.pos, pos)
+            vuelta = max(0, distancia_chebyshev(pos, percepcion.base_pos) - 2)
+            if unidad.bateria - distancia - vuelta <= UMBRAL_BATERIA_BAJA:
+                self._cerrar_contrato(unidad, api, mem, "fallido", "energia_insuficiente")
+                return None
+            accion = ("mover", *self._paso_seguro(unidad.pos, pos, mem, tick))
+        contrato["ultima_accion"] = accion
+        contrato["bateria_anterior"] = unidad.bateria
+        return accion
+
+
+class EquipoB(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
     """
     Facción RAVAGERS: recolección masiva de hielo con Blitz Central Agresivo,
     encadenamiento 5/5, FIPA-ACL ultra-ligero y Modo Reposo de conservación.
     """
 
     _ontologia_auxilio = "rescue-ops"
+    _ontologia_contrato = "cnp-task"
+    _campo_contrato = "tipo_tarea"
+    _tipos_contrato = {"hielo": "hielo", "restos": "restos", "rescate": "rescate"}
 
     nombre: str = "RAVAGERS"
 
     def _subastar_auxilio(self, unidad, percepcion, api, mem, contenido):
-        return None
+        if len(mem.contactos_recargadores) < 2:
+            return None
+        if self.disable_cnp:
+            return None
+        anteriores = set(mem.subastas_activas)
+        lanzada = self._iniciar_subasta_cnp(
+            unidad, percepcion, api, mem, "rescate", ("rescate", unidad.id), contenido
+        )
+        nuevas = set(mem.subastas_activas) - anteriores
+        return next(iter(nuevas)) if lanzada and nuevas else None
+
+    def _calcular_puja_cnp(
+        self, unidad: UnidadVista, percepcion: Percepcion, mem: _MemoriaRavager, cnp_data: Dict[str, Any]
+    ) -> float:
+        tipo_tarea = cnp_data.get("tipo_tarea")
+        obj_pos = tuple(cnp_data["pos"])
+        dist = distancia_chebyshev(unidad.pos, obj_pos)
+        riesgo_torm = self._riesgo_tormenta_segmento(unidad.pos, obj_pos, mem, percepcion.tick)
+
+        if tipo_tarea == "rescate" and unidad.tipo == "dron_recarga":
+            if mem.rescate_actual or not self._rescate_viable(unidad, percepcion, mem, obj_pos):
+                return -999.0
+            if unidad.carga_recarga <= 0 or unidad.bateria <= UMBRAL_BATERIA_BAJA + 5.0:
+                return -999.0
+            ocupado_pen = 30.0 if mem.rescate_actual is not None else 0.0
+            return (
+                40.0
+                - 1.4 * dist
+                + 15.0 * (unidad.bateria / 100.0)
+                - 8.0 * riesgo_torm
+                - ocupado_pen
+            )
+
+        if unidad.tipo == "rover":
+            if unidad.estado == "esperando_recarga" or unidad.bateria <= UMBRAL_BATERIA_BAJA + 6.0:
+                return -999.0
+            cap_libre = max(0, unidad.capacidad - unidad.carga)
+            if tipo_tarea == "hielo":
+                if cap_libre <= 0 or mem.objetivo_hielo is not None:
+                    return -999.0
+                cant = min(int(cnp_data.get("cantidad", 1)), cap_libre)
+                dist_base = max(0, distancia_chebyshev(obj_pos, percepcion.base_pos) - 2)
+                return (
+                    14.0 * cant
+                    - 1.25 * dist
+                    - 0.35 * dist_base
+                    + 10.0 * (unidad.bateria / 100.0)
+                    + 6.0 * (cap_libre / max(1, unidad.capacidad))
+                    - 6.0 * riesgo_torm
+                )
+            if tipo_tarea == "restos":
+                if unidad.carga > 0 or unidad.bateria >= 88.0:
+                    return -999.0
+                comb = int(cnp_data.get("combustible", 10))
+                necesidad = max(0.0, (90.0 - unidad.bateria) / 20.0)
+                return (
+                    8.0 * (comb / 10.0) * (1.0 + necesidad)
+                    - 1.3 * dist
+                    - 5.0 * riesgo_torm
+                )
+        return -999.0
+
+    def _manejar_mensaje_cnp(
+        self,
+        unidad: UnidadVista,
+        percepcion: Percepcion,
+        api: Any,
+        mem: _MemoriaRavager,
+        emisor: str,
+        performative: str,
+        conv_id: str,
+        content: Dict[str, Any],
+    ) -> None:
+        tick = percepcion.tick
+        if not self._sobre_contrato_valido(
+            unidad, percepcion, emisor, conv_id, content
+        ):
+            return
+        clave = (emisor, conv_id)
+        if performative in ("INFORM", "FAILURE"):
+            if (content.get("tipo") == "resultado_contrato"
+                    and content.get("estado") in ("completado", "fallido", "expirado")):
+                self._resultado_contrato(mem, emisor, conv_id, content, api=api)
+            return
+        if performative == "ACCEPT_PROPOSAL":
+            self._aceptar_contrato(
+                unidad, percepcion, api, mem, emisor, conv_id, content
+            )
+            return
+        if performative == "CFP":
+            tarea = self._tarea_contrato(content)
+            if (not tarea or clave in mem.contratos_cerrados
+                    or clave in mem.propuestas_contrato or mem.contrato_actual
+                    or len(mem.propuestas_contrato) >= 8
+                    or percepcion.fase_final
+                    or (tarea["tipo"] == "rescate") != (unidad.tipo == "dron_recarga")
+                    or unidad.tipo == "dron_explorador"):
+                return
+        elif performative == "PROPOSE":
+            subasta = mem.subastas_activas.get(conv_id)
+            if (not subasta or tick > subasta.tick_cierre
+                    or emisor not in subasta.candidatos_enviados
+                    or any(p["postor"] == emisor for p in subasta.propuestas)):
+                return
+            valor = content.get("bid")
+            if (not isinstance(valor, (int, float)) or not math.isfinite(valor) or valor <= 0
+                    or not isinstance(content.get("bateria"), (int, float))
+                    or not math.isfinite(content["bateria"])
+                    or not 0 <= content["bateria"] <= 100):
+                return
+        elif performative == "REJECT_PROPOSAL":
+            if (clave not in mem.propuestas_contrato
+                    or (mem.contrato_actual and mem.contrato_actual["clave"] == clave)):
+                return
+            if self._tarea_contrato(content) != mem.propuestas_contrato[clave]["tarea"]:
+                return
+            del mem.propuestas_contrato[clave]
+            mem.contratos_cerrados[clave] = {"estado": "rechazado", "tick": tick}
+        if performative == "CFP":
+            if self.disable_cnp or unidad.bateria <= 15.0:
+                return
+            puja = self._calcular_puja_cnp(unidad, percepcion, mem, content)
+            if puja > 0.0:
+                enviado = self._enviar_acl(
+                    api,
+                    mem,
+                    emisor,
+                    "PROPOSE",
+                    "cnp-task",
+                    conv_id,
+                    {
+                        "bid": round(puja, 4),
+                        "bateria": round(unidad.bateria, 2),
+                        "pos": unidad.pos,
+                        "tipo_tarea": content.get("tipo_tarea"),
+                    },
+                    asunto_legado="cnp_propose",
+                )
+                if enviado:
+                    mem.propuestas_contrato[clave] = {
+                        "estado": "propuesto", "tarea": tarea,
+                        "hasta": min(content["vence_tick"], tick + 12),
+                    }
+
+        elif performative == "PROPOSE":
+            subasta = mem.subastas_activas.get(conv_id)
+            if subasta is not None and not subasta.cerrada:
+                self.stats_cnp["propose_recibidos"] += 1
+                subasta.propuestas.append(
+                    {
+                        "postor": emisor,
+                        "bid": float(content.get("bid", 0.0)),
+                        "bateria": float(content.get("bateria", 0.0)),
+                    }
+                )
+
+        elif performative == "REJECT_PROPOSAL":
+            reserva = self._datos_reserva(content.get("_reserva"), tick)
+            if reserva and reserva["gestor"] == emisor:
+                self._instalar_reserva(mem, reserva)
+
+    def _iniciar_subasta_cnp(
+        self,
+        unidad: UnidadVista,
+        percepcion: Percepcion,
+        api: Any,
+        mem: _MemoriaRavager,
+        tipo_tarea: str,
+        objetivo_key: Any,
+        datos_tarea: Dict[str, Any],
+    ) -> bool:
+        """Inicia una subasta CNP preseleccionando hasta 2 candidatos cercanos."""
+        if self.disable_cnp or unidad.bateria <= 18.0 or len(mem.subastas_activas) >= 2:
+            return False
+
+        tick = percepcion.tick
+        if not self._subasta_reservable(mem, (objetivo_key,)):
+            return False
+        if objetivo_key in mem.reservas_ajenas and mem.reservas_ajenas[objetivo_key] >= tick:
+            mem.conflictos_reserva += 1
+            return False
+
+        pos_ref = tuple(datos_tarea["pos"])
+        candidatos: List[str] = []
+
+        if tipo_tarea in ("hielo", "restos"):
+            elegibles = [
+                (distancia_chebyshev(pos_ref, info[0]), uid)
+                for uid, info in mem.contactos_rovers.items()
+                if info[2] == "activo"
+                and info[1] > UMBRAL_BATERIA_BAJA + 10.0
+                and tick - info[3] <= 40
+                and distancia_chebyshev(pos_ref, info[0]) <= 24
+            ]
+            elegibles.sort(key=lambda x: (x[0], x[1]))
+            candidatos = [uid for _, uid in elegibles[:2]]
+        elif tipo_tarea == "rescate":
+            elegibles = [
+                (distancia_chebyshev(pos_ref, info[0]), uid)
+                for uid, info in mem.contactos_recargadores.items()
+                if info[1] > UMBRAL_BATERIA_BAJA + 10.0
+                and info[2] == "activo" and tick - info[3] <= 40
+            ]
+            elegibles.sort(key=lambda x: (x[0], x[1]))
+            candidatos = [uid for _, uid in elegibles[:2]]
+
+        conv_id = f"cnp_{tipo_tarea}_{unidad.id}_{objetivo_key}_{tick}"
+        ventana = 4 if tipo_tarea in ("hielo", "restos") else 3
+
+        if candidatos:
+            enviados: List[str] = []
+            for dest_id in candidatos:
+                if self._enviar_acl(
+                    api,
+                    mem,
+                    dest_id,
+                    "CFP",
+                    "cnp-task",
+                    conv_id,
+                    {"tipo_tarea": tipo_tarea, **datos_tarea},
+                    asunto_legado="cnp_cfp",
+                ):
+                    enviados.append(dest_id)
+                    self.stats_cnp["cfp_enviados"] += 1
+            if enviados:
+                mem.subastas_activas[conv_id] = SubastaCNP(
+                    conversation_id=conv_id,
+                    tipo=tipo_tarea,
+                    objetivo_key=objetivo_key,
+                    datos=datos_tarea,
+                    tick_inicio=tick,
+                    tick_cierre=tick + ventana,
+                    candidatos_enviados=enviados,
+                )
+                return True
+
+        return False
+
+    def _adjudicar_subastas_cnp(
+        self, unidad: UnidadVista, percepcion: Percepcion, api: Any, mem: _MemoriaRavager
+    ) -> None:
+        self._adjudicar_reservado(unidad, percepcion, api, mem)
 
     def __init__(self) -> None:
         super().__init__()
@@ -783,6 +1378,9 @@ class EquipoB(_ReservasMixin, _RescatesMixin, EquipoBase):
         self.latencias_turno_ms: Dict[int, float] = {}
         self.mensajes_enviados: int = 0
         self._hielo_en_base: int = 0
+        self.disable_cnp = False
+        self.stats_cnp = {k: 0 for k in ("cfp_enviados", "propose_recibidos",
+                         "accept_enviados", "reject_enviados", "duplicados_evitados")}
 
     def inicializar(
         self,
@@ -795,6 +1393,9 @@ class EquipoB(_ReservasMixin, _RescatesMixin, EquipoBase):
         self.latencias_turno_ms.clear()
         self.mensajes_enviados = 0
         self._hielo_en_base = 0
+        self.disable_cnp = False
+        self.stats_cnp = {k: 0 for k in ("cfp_enviados", "propose_recibidos",
+                         "accept_enviados", "reject_enviados", "duplicados_evitados")}
 
     @staticmethod
     def _idx_uid(uid: str) -> int:
@@ -815,6 +1416,15 @@ class EquipoB(_ReservasMixin, _RescatesMixin, EquipoBase):
         self, unidad: UnidadVista, percepcion: Percepcion, mem: _MemoriaRavager
     ) -> None:
         tick = percepcion.tick
+        for al in percepcion.aliados_visible:
+            agenda = (mem.contactos_rovers if al["tipo"] == "rover"
+                      else mem.contactos_recargadores if al["tipo"] == "dron_recarga" else None)
+            if agenda is not None and al["id"] != unidad.id:
+                agenda[al["id"]] = (tuple(al["pos"]), al["bateria"], al["estado"], tick)
+        for agenda in (mem.contactos_rovers, mem.contactos_recargadores):
+            for uid, info in list(agenda.items()):
+                if tick - info[3] > 40:
+                    del agenda[uid]
         rv = RADIO_VISION.get(unidad.tipo, 5)
         ux, uy = unidad.pos
 
@@ -905,7 +1515,7 @@ class EquipoB(_ReservasMixin, _RescatesMixin, EquipoBase):
         mem.cooldowns[clave] = tick
         return True
 
-    def _enviar_acl_directo(
+    def _enviar_acl(
         self,
         api: Any,
         mem: _MemoriaRavager,
@@ -914,9 +1524,13 @@ class EquipoB(_ReservasMixin, _RescatesMixin, EquipoBase):
         ontology: str,
         conv_id: str,
         content: Dict[str, Any],
+        asunto_legado: Optional[str] = None,
     ) -> bool:
         if not self._permite_envio_auxilio(mem, ontology, content):
             return False
+        if ontology == self._ontologia_contrato and performative == "ACCEPT_PROPOSAL":
+            content = {**content, "_conv_reserva": conv_id}
+        content = self._contenido_contrato(mem, dest_id, performative, ontology, content)
         datos = {
             "performative": performative,
             "sender": mem.uid,
@@ -929,7 +1543,15 @@ class EquipoB(_ReservasMixin, _RescatesMixin, EquipoBase):
         if ok:
             self._contar_envio_auxilio(mem, ontology, content)
             self.mensajes_enviados += 1
+            if ontology == self._ontologia_contrato and performative == "ACCEPT_PROPOSAL":
+                self._registrar_adjudicacion(mem, conv_id, dest_id, content)
         return ok
+
+    def _enviar_acl_directo(self, api, mem, dest_id, performative, ontology, conv_id, content):
+        return self._enviar_acl(api, mem, dest_id, performative, ontology, conv_id, content)
+
+    def _obtener_memoria(self, unidad):
+        return self._mem_privada(unidad)
 
     def _procesar_mensajes(
         self, unidad: UnidadVista, percepcion: Percepcion, api: Any, mem: _MemoriaRavager
@@ -971,6 +1593,9 @@ class EquipoB(_ReservasMixin, _RescatesMixin, EquipoBase):
                     ):
                         mem.objetivo_restos = {"id": rid, "pos": rpos}
 
+            elif ont == self._ontologia_contrato:
+                self._manejar_mensaje_cnp(unidad, percepcion, api, mem,
+                                          emisor, perf, conv_id, content)
             elif ont == self._ontologia_auxilio:
                 self._recibir_auxilio(
                     unidad, percepcion, api, mem, emisor, perf, conv_id, content
@@ -1143,50 +1768,23 @@ class EquipoB(_ReservasMixin, _RescatesMixin, EquipoBase):
     ) -> Optional[Tuple[Any, ...]]:
         tick = percepcion.tick
 
-        # FIPA-ACL ultra-ligero en drones: solo vetas ricas (>= 3) o restos de rover cercanos
+        # Blitz: como maximo un recurso por ronda, K=2, enfocado en vetas ricas.
         if unidad.tipo in ("dron_explorador", "dron_recarga"):
-            if percepcion.hielo_visible and not percepcion.fase_final:
-                ricas = sorted(
-                    [h for h in percepcion.hielo_visible if h[2] >= 3],
-                    key=lambda h: (-h[2], distancia_chebyshev(unidad.pos, (h[0], h[1]))),
-                )
-                for hx, hy, cant in ricas:
-                    pos = (hx, hy)
-                    if self._puede_emitir(mem, ("hielo", pos), tick, cooldown=220):
-                        datos = {
-                            "performative": "INFORM",
-                            "sender": unidad.id,
-                            "conversation_id": f"ice_{hx}_{hy}_{tick}",
-                            "ontology": "resource-discovery",
-                            "content": {"pos": pos, "cantidad": cant},
-                            "pos": pos,
-                            "cantidad": cant,
-                        }
-                        if api.enviar_a_rover_ocioso_cercano("resource-discovery:INFORM", datos, pos_ref=pos):
-                            self.mensajes_enviados += 1
-                        break
-
-            if percepcion.restos_visible and not percepcion.fase_final:
-                restos = max(percepcion.restos_visible, key=lambda r: r.get("combustible", 10))
-                rid = restos["id"]
-                rpos = tuple(restos["pos"])
-                comb = int(restos.get("combustible", 10))
-                if (
-                    comb >= 20
-                    and distancia_chebyshev(rpos, percepcion.base_pos) <= 32
-                    and self._puede_emitir(mem, ("restos", rid), tick, cooldown=260)
-                ):
-                    datos = {
-                        "performative": "INFORM",
-                        "sender": unidad.id,
-                        "conversation_id": f"restos_{rid}_{tick}",
-                        "ontology": "resource-discovery",
-                        "content": {"id": rid, "pos": rpos, "combustible": comb},
-                        "id": rid,
-                        "pos": rpos,
-                    }
-                    if api.enviar_a_rover_ocioso_cercano("resource-discovery:INFORM", datos, pos_ref=rpos):
-                        self.mensajes_enviados += 1
+            if percepcion.fase_final:
+                return None
+            for hx, hy, cant in sorted(percepcion.hielo_visible, key=lambda h: -h[2]):
+                pos = (hx, hy)
+                if cant >= 3 and self._puede_emitir(mem, ("hielo", pos), tick, cooldown=24):
+                    if self._iniciar_subasta_cnp(unidad, percepcion, api, mem, "hielo",
+                                               ("hielo", pos), {"pos": pos, "cantidad": cant}):
+                        return None
+            for r in sorted(percepcion.restos_visible, key=lambda r: -r.get("combustible", 10)):
+                if r.get("combustible", 10) >= 20 and self._puede_emitir(
+                        mem, ("restos", r["id"]), tick, cooldown=24):
+                    self._iniciar_subasta_cnp(unidad, percepcion, api, mem, "restos",
+                        ("restos", r["id"]), {"id": r["id"], "pos": tuple(r["pos"]),
+                                             "combustible": r["combustible"]})
+                    break
             return None
 
         # Rover: consumo/transferencia de restos cercanos sin enviar spam
@@ -1498,13 +2096,20 @@ class EquipoB(_ReservasMixin, _RescatesMixin, EquipoBase):
             self._actualizar_percepcion(unidad, percepcion, mem)
             self._preparar_auxilio(unidad, percepcion, api, mem)
             self._preparar_reservas(unidad, percepcion, api, mem)
+            self._preparar_contratos(unidad, percepcion, api, mem)
             self._procesar_mensajes(unidad, percepcion, api, mem)
+            if mem.subastas_activas:
+                self._adjudicar_subastas_cnp(unidad, percepcion, api, mem)
 
             accion_bat = self._manejar_bateria_baja_r(unidad, percepcion, api, mem)
             if accion_bat is not None:
                 return self._accion_reservada(
                     unidad, percepcion, api, mem, accion_bat
                 )
+
+            accion_contrato = self._accion_contrato(unidad, percepcion, api, mem)
+            if accion_contrato is not None:
+                return self._accion_reservada(unidad, percepcion, api, mem, accion_contrato)
 
             if unidad.estado == "consumiendo":
                 return self._accion_reservada(
@@ -1581,7 +2186,7 @@ class EquipoB(_ReservasMixin, _RescatesMixin, EquipoBase):
     def obtener_resumen_profiling(self) -> Dict[str, Any]:
         turnos = sorted(self.latencias_turno_ms.values())
         if not turnos:
-            return {"mean_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0, "max_ms": 0.0, "mensajes": self.mensajes_enviados}
+            return {"mean_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0, "max_ms": 0.0, "mensajes": self.mensajes_enviados, "cnp": dict(self.stats_cnp)}
         n = len(turnos)
         return {
             "mean_ms": sum(turnos) / n,
@@ -1589,4 +2194,5 @@ class EquipoB(_ReservasMixin, _RescatesMixin, EquipoBase):
             "p99_ms": turnos[min(n - 1, int(0.99 * (n - 1)))],
             "max_ms": turnos[-1],
             "mensajes": self.mensajes_enviados,
+            "cnp": dict(self.stats_cnp),
         }

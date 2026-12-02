@@ -54,7 +54,8 @@ tick. Se comprueban de nuevo recursos reservados al adjudicar y al ejecutar.
 Finalizar, fallar, cambiar de tarea o vencer provoca liberación o expiración.
 Si muere un titular sin avisar, el plazo permite recuperar su tarea sin consultar
 su estado remoto. El rescate REQUEST también respeta las reservas conocidas de
-otros recargadores; B todavía no implementa el CNP pendiente de su propio plan.
+otros recargadores. El [CNP de las cuatro facciones](SUBASTAS_FACCIONES.md)
+completa ahora las subastas de B y las de restos de C.
 
 ## Alcance de las garantías
 
