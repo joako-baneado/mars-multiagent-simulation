@@ -409,8 +409,8 @@ actualizar el registro antes de continuar.
 | P06 | Fusionado | fix/memoria-cobertura-frescas | [PR #6](https://github.com/joako-baneado/mars-multiagent-simulation/pull/6) |
 | P07 | Fusionado | fix/roles-estados-obligatorios | [PR #7](https://github.com/joako-baneado/mars-multiagent-simulation/pull/7) |
 | P08 | Fusionado | fix/utilidad-costos-energeticos | [PR #8](https://github.com/joako-baneado/mars-multiagent-simulation/pull/8) |
-| P09 | Implementado; pendiente de revisión y merge | feature/gobierno-colectivo-resiliente | PR asociado a esta rama |
-| P10 | Pendiente | feature/difusion-politicas-colectivas | — |
+| P09 | Fusionado | feature/gobierno-colectivo-resiliente | [PR #9](https://github.com/joako-baneado/mars-multiagent-simulation/pull/9) |
+| P10 | Implementado; pendiente de revisión y merge | feature/difusion-politicas-colectivas | PR asociado a esta rama |
 | P11 | Pendiente | test/evaluacion-cuatrocientas-unidades | — |
 | P12 | Pendiente | perf/presupuesto-latencia-estricto | — |
 | P13 | Pendiente | test/experimentos-resultados-reproducibles | — |

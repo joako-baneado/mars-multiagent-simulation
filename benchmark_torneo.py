@@ -177,11 +177,15 @@ def ejecutar_partida_4way(
     with contextlib.redirect_stdout(io.StringIO()):
         sim = Simulador400() if usar_400 else SimuladorMarte()
 
+    from verification.policy import PolicyObserver
+
     cobertura = CoverageObserver((GRID_W, GRID_H))
+    politicas = PolicyObserver()
     equipos = _instanciar_equipos_rotados(rotacion)
     for letra, eq in equipos.items():
         sim.equipos[letra] = eq
         cobertura.wrap(eq)
+        politicas.wrap(eq, sim)
 
     while not sim.simulacion_terminada and sim.tick_count < max_ticks:
         sim.actualizar(TICK_DT)
@@ -206,6 +210,7 @@ def ejecutar_partida_4way(
             "muertas": total_u - activas,
             "profiling": prof,
             "coverage": cobertura.result(letra, sim.tick_count),
+            "policy_adoption": politicas.result(sim, letra),
             "compartidos_vacios": (
                 len(eq.hielo_conocido) == 0
                 and len(eq.restos_conocidos) == 0

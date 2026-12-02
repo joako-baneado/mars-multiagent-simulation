@@ -286,6 +286,209 @@ class _GobiernoMixin:
 
     _ontologia_gobierno = "collective-governance"
 
+    _ontologia_difusion = "policy-dissemination"
+    _ttl_politica = 384
+    _max_saltos_politica = 3
+
+    def _estado_difusion(self, mem):
+        g = self._estado_gobierno(mem)
+        if "difusion" not in g:
+            # Addresses and protocol counters only; no other agent's memory.
+            partes = mem.uid.split("_")
+            ordinal = int(partes[-1]) * 3 + (0 if partes[-2] == "rover" else 1 if partes[-2] == "expl" else 2)
+            g["difusion"] = {"certificado": None, "saltos": 0, "adoptado_tick": None,
+                "respuestas": [], "reenviados": [], "consulta": 0,
+                "proxima_consulta": 24 + ordinal % 24, "tick_envio": -1,
+                "piggy_tick": -1, "piggy_cantidad": 0, "piggy_destinos": {},
+                "intentos": 0, "enviados": 0, "adjuntos": 0, "rechazados": 0,
+                "adopciones": 0, "duplicados": 0}
+        return g["difusion"]
+
+    def _aliado_politica(self, uid):
+        if not isinstance(uid, str):
+            return False
+        partes = uid.split("_")
+        return (len(partes) == 3 and partes[0] == self.letra
+                and partes[1] in ("rover", "expl", "rec")
+                and partes[2].isdigit() and len(partes[2]) <= 3)
+
+    def _validar_certificado_politica(self, datos, tick):
+        if not isinstance(datos, dict):
+            return None
+        emitido, ronda, fase = datos.get("emitido_tick"), datos.get("ronda"), datos.get("fase")
+        votos = datos.get("boletas")
+        if (type(emitido) is not int or not 0 <= tick - emitido <= self._ttl_politica
+                or type(ronda) is not int or not 0 <= ronda <= emitido
+                or type(fase) is not int or fase not in (1, 2)
+                or not isinstance(votos, list) or not 2 <= len(votos) <= 4):
+            return None
+        # Historical ballots are checked at original certification time, never re-dated.
+        autoridad = self._leer_autoridad(datos.get("autoridad"), emitido)
+        if not autoridad:
+            return None
+        lider, validos = autoridad["term"][1], {}
+        for voto in votos:
+            if not isinstance(voto, dict):
+                return None
+            valido = self._validar_boleta(voto, voto.get("votante"), ronda, fase, lider, emitido)
+            if not valido or valido["votante"] in validos:
+                return None
+            validos[valido["votante"]] = valido
+        elegidos = self._seleccionar_boletas(validos, lider)
+        if len(elegidos) != len(validos) or lider not in validos:
+            return None
+        resultado = self._resolver_gobierno(elegidos)
+        if resultado["ganadora"] != datos.get("ganadora"):
+            return None
+        return {"autoridad": autoridad, "emitido_tick": emitido, "ronda": ronda,
+                "fase": fase, "boletas": list(elegidos.values()), "ganadora": resultado["ganadora"]}
+
+    def _guardar_certificado_politica(self, mem, certificado, saltos, tick):
+        d = self._estado_difusion(mem)
+        d["certificado"], d["saltos"] = certificado, saltos
+        d["adoptado_tick"], d["reenviados"] = tick, []
+        d["adopciones"] += 1
+
+    def _marco_politica(self, mem, tick, solicitada=False):
+        d = self._estado_difusion(mem)
+        certificado = d["certificado"]
+        if (not certificado or tick - certificado["emitido_tick"] > self._ttl_politica
+                or (d["saltos"] >= self._max_saltos_politica and not solicitada)):
+            return None
+        # The hop cap stops spontaneous gossip, not explicitly requested repair.
+        return {"evento": "POLITICA", "emitido_tick": tick,
+                "saltos": min(self._max_saltos_politica, d["saltos"] + 1),
+                "solicitada": solicitada, "certificado": certificado}
+
+    def _adjuntar_politica(self, mem, contenido, ontologia, destino):
+        if ontologia in (self._ontologia_gobierno, self._ontologia_difusion):
+            return contenido
+        d, tick = self._estado_difusion(mem), mem.tick_reservas
+        if d["piggy_tick"] != tick:
+            d["piggy_tick"], d["piggy_cantidad"] = tick, 0
+        version = mem.gobierno["version"]
+        anterior = d["piggy_destinos"].get(destino)
+        if anterior and anterior[0] == version and tick - anterior[1] < 48:
+            return contenido
+        marco = self._marco_politica(mem, tick)
+        if marco and d["piggy_cantidad"] < 2:
+            d["piggy_destinos"][destino] = (version, tick)
+            d["piggy_destinos"] = dict(sorted(d["piggy_destinos"].items(), key=lambda it: it[1][1])[-64:])
+            d["piggy_cantidad"] += 1
+            d["adjuntos"] += 1  # Packing attempt; not a claim of delivery or energy saving.
+            return {**contenido, "_politica": marco}
+        return contenido
+
+    def _recibir_politica(self, unidad, percepcion, mem, emisor, datos):
+        d, g, tick = self._estado_difusion(mem), mem.gobierno, percepcion.tick
+        if not self._aliado_politica(emisor) or emisor == unidad.id or not isinstance(datos, dict):
+            d["rechazados"] += 1
+            return
+        emitido = datos.get("emitido_tick")
+        if type(emitido) is not int or not 0 <= tick - emitido <= 32:
+            d["rechazados"] += 1
+            return
+        if datos.get("evento") == "CONSULTA":
+            conocido = datos.get("version")
+            if conocido is not None:
+                if (not isinstance(conocido, (list, tuple)) or len(conocido) != 3
+                        or type(conocido[0]) is not int or conocido[0] < 0
+                        or conocido[1] not in self._consejo_gobierno()
+                        or type(conocido[2]) is not int or conocido[2] < 0):
+                    d["rechazados"] += 1
+                    return
+                conocido = tuple(conocido)
+            if self._marco_politica(mem, tick, solicitada=True) and conocido != g["version"]:
+                if emisor not in [uid for uid, _ in d["respuestas"]]:
+                    d["respuestas"] = (d["respuestas"] + [(emisor, tick)])[-32:]
+            return
+        saltos = datos.get("saltos")
+        if (datos.get("evento") != "POLITICA" or type(saltos) is not int
+                or not 1 <= saltos <= self._max_saltos_politica):
+            d["rechazados"] += 1
+            return
+        candidato = datos.get("certificado")
+        conocido = d["certificado"]
+        if (conocido and candidato == conocido
+                and 0 <= tick - conocido["emitido_tick"] <= self._ttl_politica
+                and (not g["autoridad"] or self._orden_autoridad(conocido["autoridad"]["term"])
+                     >= self._orden_autoridad(g["autoridad"]["term"]))):
+            # Exact previously validated proof: do not repeat pairwise social choice.
+            d["duplicados"] += 1
+            d["saltos"] = min(d["saltos"], saltos)
+            return
+        certificado = self._validar_certificado_politica(candidato, tick)
+        if not certificado:
+            d["rechazados"] += 1
+            return
+        autoridad = certificado["autoridad"]
+        version = (*autoridad["term"], certificado["ronda"])
+        # Reject old authority before touching current lease or the cached certificate.
+        if g["autoridad"] and self._orden_autoridad(autoridad["term"]) < self._orden_autoridad(g["autoridad"]["term"]):
+            d["rechazados"] += 1
+            return
+        if version == g["version"]:
+            d["duplicados"] += 1
+            if d["certificado"]:
+                d["saltos"] = min(d["saltos"], saltos)
+            return
+        if g["version"] and (*self._orden_autoridad(version[:2]), version[2]) <= (*self._orden_autoridad(g["version"][:2]), g["version"][2]):
+            d["rechazados"] += 1
+            return
+        self._adoptar_autoridad(g, autoridad)
+        if self._aplicar_resultado_gobierno(mem, autoridad, certificado["ronda"], certificado, percepcion):
+            self._guardar_certificado_politica(mem, certificado, saltos, tick)
+            d["reenviados"] = [emisor]
+
+    def _paso_difusion(self, unidad, percepcion, api, mem):
+        d, g, tick = self._estado_difusion(mem), mem.gobierno, percepcion.tick
+        for msg in percepcion.mensajes:
+            paquete = msg.get("datos", {})
+            if not isinstance(paquete, dict):
+                continue
+            contenido = paquete.get("content", {})
+            if paquete.get("ontology") == self._ontologia_difusion:
+                self._recibir_politica(unidad, percepcion, mem, msg.get("emisor_id"), contenido)
+            elif isinstance(contenido, dict) and "_politica" in contenido:
+                self._recibir_politica(unidad, percepcion, mem, msg.get("emisor_id"), contenido["_politica"])
+        certificado = d["certificado"]
+        vigente = certificado and 0 <= tick - certificado["emitido_tick"] <= self._ttl_politica
+        if percepcion.fase_final:
+            mem.politica_actual = self._tipo_politica_gobierno(POLITICAS_ORDEN[-1])
+        elif tick >= 96 and not vigente:
+            mem.politica_actual = self._tipo_politica_gobierno(POLITICAS_ORDEN[self._indices_gobierno[1]])
+        if not self._puede_comunicar_rol(mem, self._ontologia_difusion, {}) or d["tick_envio"] == tick:
+            return
+        d["respuestas"] = [(uid, t) for uid, t in d["respuestas"] if tick - t <= 96]
+        destino, datos = None, None
+        # Pulls have priority over pushes/replies to prevent starvation under request load.
+        if tick >= d["proxima_consulta"]:
+            consejo = self._consejo_gobierno()
+            indice = (int(unidad.id.split("_")[-1]) + d["consulta"]) % len(consejo)
+            destino = consejo[indice]
+            if destino == unidad.id:
+                destino = consejo[(indice + 1) % len(consejo)]
+            d["consulta"] += 1
+            d["proxima_consulta"] = tick + (48 if vigente else 24)
+            datos = {"evento": "CONSULTA", "emitido_tick": tick, "version": g["version"]}
+        elif d["respuestas"]:
+            destino, _ = d["respuestas"].pop(0)
+            datos = self._marco_politica(mem, tick, solicitada=True)
+        elif vigente and len(d["reenviados"]) < 2:
+            for aliado in sorted(percepcion.aliados_visible, key=lambda a: a["id"]):
+                uid = aliado.get("id")
+                if uid != unidad.id and self._aliado_politica(uid) and uid not in d["reenviados"]:
+                    destino = uid
+                    d["reenviados"].append(uid)  # Failed attempts consume fan-out too.
+                    datos = self._marco_politica(mem, tick)
+                    break
+        if destino and datos:
+            d["tick_envio"] = tick
+            d["intentos"] += 1
+            if self._enviar_acl(api, mem, destino, "INFORM", self._ontologia_difusion,
+                                f"policy_{unidad.id}_{tick}", datos):
+                d["enviados"] += 1
+
     def _consejo_gobierno(self):
         return tuple(f"{self.letra}_{rol}_{idx}" for rol, idx in (
             ("rover", 0), ("expl", 0), ("rover", 1), ("rec", 0),
@@ -543,7 +746,12 @@ class _GobiernoMixin:
                 return
             resultado = self._resolver_gobierno(elegidos)
             if resultado["ganadora"] == datos.get("ganadora"):
-                self._aplicar_resultado_gobierno(mem, autoridad, ronda, resultado, percepcion)
+                aplicada = self._aplicar_resultado_gobierno(mem, autoridad, ronda, resultado, percepcion)
+                certificado = self._validar_certificado_politica(datos, tick)
+                if certificado and aplicada:
+                    self._guardar_certificado_politica(mem, certificado, 0, tick)
+                elif certificado and g["version"] == (*autoridad["term"], ronda):
+                    self._estado_difusion(mem)["saltos"] = 0
 
     def _paso_gobierno(self, unidad, percepcion, api, mem):
         g, tick = self._estado_gobierno(mem), percepcion.tick
@@ -596,6 +804,10 @@ class _GobiernoMixin:
                         resultado = self._resolver_gobierno(elegidos)
                         traza.update(resultado, estado="elegida")
                         self._aplicar_resultado_gobierno(mem, g["autoridad"], eleccion["ronda"], resultado, percepcion)
+                        certificado = {"autoridad": dict(g["autoridad"]), "emitido_tick": tick,
+                            "ronda": eleccion["ronda"], "fase": eleccion["fase"],
+                            "boletas": traza["boletas"], "ganadora": resultado["ganadora"]}
+                        self._guardar_certificado_politica(mem, certificado, 0, tick)
                         for uid in self._consejo_gobierno():
                             if uid != unidad.id:
                                 self._encolar_gobierno(g, uid, "RESULTADO", tick, ronda=eleccion["ronda"],
@@ -2618,6 +2830,7 @@ class EquipoA(_GobiernoMixin, _EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _
             mem, dest_id, performative, ontology, content
         )
         content = self._contenido_fresco(mem, content)
+        content = self._adjuntar_politica(mem, content, ontology, dest_id)
         payload_content = dict(content)
         datos = {
             "performative": performative,
@@ -3330,6 +3543,7 @@ class EquipoA(_GobiernoMixin, _EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _
 
             # Sesión 5: Boletas pagadas y autoridad con vigencia.
             self._paso_gobierno(unidad, percepcion, api, mem)
+            self._paso_difusion(unidad, percepcion, api, mem)
             unidad = self._vista_saldo_rol(unidad, mem)
             prioridad = self._prioridad_rol(unidad, percepcion, api, mem)
             if prioridad is not None:
