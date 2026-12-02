@@ -24,7 +24,9 @@ Todas las facciones heredan estrictamente de `EquipoBase` sin modificar el motor
 La gobernanza usa un consejo de ocho direcciones conocidas, mensajes pagados,
 boletas locales, autoridades con vigencia y resultados versionados. Se requieren
 al menos dos roles distintos; durante particiones pueden coexistir autoridades.
-La difusión al resto de la facción corresponde al plan siguiente (P10).
+Las políticas se difunden con relés limitados, adjuntos y consultas rotativas al
+consejo; las unidades sin certificado vigente adoptan un modo conservador.
+Véase [difusión, métricas y límites](docs/DIFUSION_POLITICAS.md).
 Véase [protocolo y límites](docs/GOBIERNO_RECUPERABLE.md).
 
 ## Resultados Destacados
