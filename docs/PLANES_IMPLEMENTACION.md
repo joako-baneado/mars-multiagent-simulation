@@ -1,6 +1,6 @@
 # Planes de implementación — Mars Multiagent Simulation
 
-Estado: PR #1, #2 y #3 fusionados; reservas implementadas en revision. Planes siguientes pendientes.
+Estado: PR #1 a #4 fusionados; CNP de cuatro facciones implementado en revisión. Planes siguientes pendientes.
 
 Repositorio: https://github.com/joako-baneado/mars-multiagent-simulation
 
@@ -404,8 +404,8 @@ actualizar el registro antes de continuar.
 | P01 | Fusionado | codex/p01-base-verificacion | [PR #1](https://github.com/joako-baneado/mars-multiagent-simulation/pull/1) |
 | P02 | Fusionado | fix/p02-ejecucion-contratos | [PR #2](https://github.com/joako-baneado/mars-multiagent-simulation/pull/2) |
 | P03 | Fusionado | fix/solicitudes-rescate-fiables | [PR #3](https://github.com/joako-baneado/mars-multiagent-simulation/pull/3) |
-| P04 | Implementado; pendiente de revision y merge | fix/reservas-tareas-distribuidas | PR asociado a esta rama |
-| P05 | Pendiente | feature/subastas-cuatro-facciones | — |
+| P04 | Fusionado | fix/reservas-tareas-distribuidas | [PR #4](https://github.com/joako-baneado/mars-multiagent-simulation/pull/4) |
+| P05 | Implementado; pendiente de revisión y merge | feature/subastas-cuatro-facciones | PR asociado a esta rama |
 | P06 | Pendiente | fix/memoria-cobertura-frescas | — |
 | P07 | Pendiente | fix/roles-estados-obligatorios | — |
 | P08 | Pendiente | fix/utilidad-costos-energeticos | — |
