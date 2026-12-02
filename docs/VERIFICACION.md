@@ -1,0 +1,125 @@
+# Verificación base (P01)
+
+Esta suite comprueba integración y herramientas de evaluación. **Que pase no
+significa que las seis sesiones estén aprobadas.** Los fallos funcionales de la
+auditoría siguen pendientes en los planes P02–P14.
+
+## Comandos
+
+Desde la raíz del repositorio, con Python 3.10 o superior:
+
+```bash
+python -m pip install -r requirements.txt
+python -m verification.integrity
+python -m unittest discover -s tests -t . -v
+python -m verification.audit_scenarios
+```
+
+Las pruebas usan `unittest` de Python: no requieren pytest ni servicios externos.
+Pygame es necesario para importar el motor original; no se abre una ventana.
+La CI ejecuta integridad y pruebas en Python 3.10 y 3.11 sobre Linux. Los
+diagnósticos de fallos pendientes no forman parte del criterio de éxito de la CI.
+
+Para cotejar además las plantillas originales que entregó el docente:
+
+```bash
+python -m verification.integrity --reference-dir "ruta/a/las/plantillas"
+```
+
+El informe JSON registra hashes brutos y normalizados. El comando devuelve 1
+si falta una plantilla o no coincide con la referencia fijada; devuelve 0 si
+coincide. No modifica fuentes ni regenera el manifiesto.
+
+## Referencia de integridad
+
+`verification/official_templates.json` fija los SHA-256 obtenidos de las dos
+plantillas locales proporcionadas por el usuario, cotejadas con el commit
+`888f21c68654e8b044e36e41c43f198fb6ac901d`. Incluye procedencia, blobs Git
+equivalentes y hash bruto del enunciado de referencia como información contextual.
+El verificador comprueba las dos fuentes Python; no valida el PDF del enunciado.
+
+Se normaliza **solo CRLF a LF en las fuentes Python**. Así un checkout de Windows
+no se confunde con una modificación del motor. No se eliminan comentarios,
+espacios, líneas ni otros cambios de contenido. Una alteración previa al comienzo
+de las pruebas falla, aunque sus hashes no cambien durante la ejecución.
+
+La procedencia permite contrastar los digests con los originales conservados por
+el usuario; un manifiesto dentro de Git no es una certificación externa. No se
+deben actualizar sus hashes para hacer pasar cambios del motor.
+
+## Qué verifica la suite
+
+- Integridad contra la referencia fijada, archivos faltantes, alteración previa y
+  referencia externa alterada. CRLF/LF se acepta conservando ambos hashes.
+- Mensajes con la `CommsAPI` real: resultados bool/None/ID/conteo, entrega,
+  selección de destinatarios, radio, máximo de destinos y consumo de batería.
+- Casos límite: emisor o receptor muerto, destinatario ausente, muerte al enviar o
+  recibir y mensajes a sí mismo. En el motor, True puede coexistir con ausencia
+  de entrega si el receptor muere al descontar batería; la instrumentación distingue
+  retorno de API, energía gastada y mensajes efectivamente depositados.
+- Cada facción en un subproceso Python `-I -B` nuevo, con un directorio temporal
+  que contiene únicamente `equipoX.py`, `equipo_base.py` y `simulador.py`.
+  Comprueba herencia, clase, nombre, carga real sin fallback, 12 ticks con los tres
+  roles, forma de acciones y ausencia de cambios en los archivos temporales.
+- Importaciones declaradas de las estrategias limitadas a biblioteca estándar y
+  `equipo_base`. El motor conserva su dependencia de Pygame. La comprobación AST
+  de imports declarados no pretende demostrar ausencia de cualquier import dinámico.
+- Una dependencia deliberada de A hacia B en una copia temporal debe ser detectada,
+  incluso si el cargador del motor intenta sustituirla silenciosamente por EquipoBase.
+
+En la prueba aislada las otras tres facciones faltan deliberadamente: el motor
+usa sus equipos base para ellas. Esa prueba valida la integración individual,
+no un torneo entre las cuatro estrategias ni las 400 unidades exigidas.
+
+## Fixtures e instrumentación
+
+`tests/fixtures.py` crea vistas y percepciones independientes. Su mundo mínimo
+inicializa exclusivamente los campos necesarios para llamar a los métodos
+originales de mensajería, gasto energético y conversión en restos. No duplica
+su lógica ni simula un motor completo. `InstrumentedAPI` delega los cuatro métodos
+públicos y registra efectos antes/después, sin modificar las decisiones del equipo.
+
+Los agentes no deben importar fixtures ni consultar su estado de evaluación.
+Las pruebas completas de simulación usan el constructor y ticks reales del motor.
+
+## Diagnósticos pendientes, no pruebas aprobadas
+
+```bash
+python -m verification.audit_scenarios --output diagnostico.json
+```
+
+El código de salida 0 significa que el diagnóstico se ejecutó con plantillas
+válidas, **no que los defectos estén corregidos**. Cada resultado incluye
+`historical_symptom_observed`: true indica que reapareció el síntoma histórico;
+false por sí solo tampoco acredita la corrección completa. El comando no fija
+el defecto como comportamiento deseable ni usa expectedFailure para ocultarlo.
+
+| Escenario | Reproducción preservada | Plan de corrección |
+|---|---|---|
+| Adjudicación remota de A | Veta (20,20), 5 unidades, tick 200: contrato aceptado sin creencia y acción esperar | P02 |
+| Auxilio sin recargador A/C/D | Decisiones en ticks 100, 140 y 200; solo un intento de solicitud | P03 |
+| Empate en veta pequeña de A | Dos rovers en (4,4) hacia una veta de 1 unidad en (6,4) | P04 |
+
+La reproducción lenta de gobernanza y latencia de la auditoría se conserva como
+opción explícita, fuera de CI y de las pruebas base:
+
+```bash
+python -m verification.audit_scenarios --stress400 --output diagnostico-400.json
+```
+
+Usa sin modificar el fixture de 400 unidades ya existente en el benchmark,
+semilla 100 y límite de 1200 ticks. Registra muerte del moderador, elecciones,
+políticas de las unidades vivas en ticks 100/300/500 y profiling observado.
+Reporta si terminó reglamentariamente o llegó al corte. No tiene aserciones de
+tiempo ni acredita P09/P10/P11/P12; los máximos dependen del equipo de ejecución.
+
+Al implementar cada corrección se añadirá una regresión que exija su conducta
+correcta y se actualizará el registro; no basta con que el diagnóstico deje de
+observar exactamente el mismo síntoma.
+
+## Límites de P01
+
+P01 no cambia estrategias, plantillas, informes ni resultados de torneos. No
+certifica exclusividad distribuida, elección social, rendimiento competitivo,
+partidas reglamentarias completas ni máximo de latencia a 400 unidades. Esas
+verificaciones pertenecen a los planes siguientes.

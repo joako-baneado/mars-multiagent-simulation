@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "source": "Plantillas locales proporcionadas por el usuario en Evaluaciones/TF, cotejadas durante la auditoria",
+    "repository_commit_verified": "888f21c68654e8b044e36e41c43f198fb6ac901d",
+    "normalization": "Replace CRLF with LF for Python sources only; preserve all other bytes",
+    "enunciado_raw_sha256": "6e3ac5933dc769e2341428377482351189474afb9eafe1b953c25f3fc0e0372d"
+  },
+  "files": {
+    "simulador.py": {
+      "raw_sha256": "04bc483d5794e264d2a146429ef5f47644ce0fe58ff461cf41c37c49933d3f89",
+      "lf_sha256": "04bc483d5794e264d2a146429ef5f47644ce0fe58ff461cf41c37c49933d3f89",
+      "git_blob_verified": "75e32c93a8d0d8c6a62ffd025cd621c1b236bb1f"
+    },
+    "equipo_base.py": {
+      "raw_sha256": "9280dd328c5c49ab383f825c391eed33387e9e9ad4207efdeefe0fbb258a1de7",
+      "lf_sha256": "9280dd328c5c49ab383f825c391eed33387e9e9ad4207efdeefe0fbb258a1de7",
+      "git_blob_verified": "93854376a6edfa1c8115689ef4314a2287b0bf62"
+    }
+  }
+}
