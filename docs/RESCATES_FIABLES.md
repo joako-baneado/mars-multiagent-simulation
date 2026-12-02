@@ -83,7 +83,9 @@ presupuesto crítico, rondas CNP y recarga efectiva del rover.
 
 La prueba de seis REQUEST sin respuesta verifica 3 puntos de gasto en el rover
 y 6 en total entre emisor y receptor. La ronda CNP verifica cuatro envíos del
-solicitante y siete mensajes de la ronda completa, con sus costos reales.
+solicitante. Tras incorporar reservas distribuidas, la ronda mínima completa
+incluye nueve mensajes: siete de auxilio/CNP y dos de coordinación de reservas,
+con sus costos reales. Véase [reservas de tareas](RESERVAS_TAREAS.md).
 
 El gestor se incluye en cada archivo para conservar las entregas independientes;
 no hay registros compartidos de solicitudes ni transferencias gratuitas entre

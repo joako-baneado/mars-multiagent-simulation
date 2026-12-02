@@ -1,6 +1,6 @@
 # Planes de implementación — Mars Multiagent Simulation
 
-Estado: PR #1 y PR #2 fusionados; rescates implementados en revision. Planes siguientes pendientes.
+Estado: PR #1, #2 y #3 fusionados; reservas implementadas en revision. Planes siguientes pendientes.
 
 Repositorio: https://github.com/joako-baneado/mars-multiagent-simulation
 
@@ -25,6 +25,8 @@ Fuentes de requisitos: `Evaluaciones/TF/Enunciado.pdf`, `equipo_base.py` y
 4. Crear desde ese `main` actualizado la rama indicada para el plan. Implementar
    el alcance completo, añadir regresiones relevantes y ejecutar sus verificaciones.
 5. Revisar el diff, verificar integridad de plantillas y excluir archivos temporales.
+   Desde esta correccion, hacer un commit por archivo modificado; cada commit
+   debe contener exactamente un archivo. Mantener un solo PR por plan.
    Hacer commit, push y crear un PR contra `main`. El PR debe describir problema,
    comportamiento resultante, pruebas, resultados y limitaciones observadas.
 6. Informar enlace del PR, commit, verificaciones y siguiente plan. DETENERSE.
@@ -401,8 +403,8 @@ actualizar el registro antes de continuar.
 |---|---|---|---|
 | P01 | Fusionado | codex/p01-base-verificacion | [PR #1](https://github.com/joako-baneado/mars-multiagent-simulation/pull/1) |
 | P02 | Fusionado | fix/p02-ejecucion-contratos | [PR #2](https://github.com/joako-baneado/mars-multiagent-simulation/pull/2) |
-| P03 | Implementado; pendiente de revision y merge | fix/solicitudes-rescate-fiables | PR asociado a esta rama |
-| P04 | Pendiente | fix/reservas-tareas-distribuidas | — |
+| P03 | Fusionado | fix/solicitudes-rescate-fiables | [PR #3](https://github.com/joako-baneado/mars-multiagent-simulation/pull/3) |
+| P04 | Implementado; pendiente de revision y merge | fix/reservas-tareas-distribuidas | PR asociado a esta rama |
 | P05 | Pendiente | feature/subastas-cuatro-facciones | — |
 | P06 | Pendiente | fix/memoria-cobertura-frescas | — |
 | P07 | Pendiente | fix/roles-estados-obligatorios | — |

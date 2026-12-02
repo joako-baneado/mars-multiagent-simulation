@@ -75,7 +75,8 @@ class RescueTests(unittest.TestCase):
                 s = RescueScenario(cls, letter)
                 s.step(s.rover_id, 100)
                 s.step(s.drone_id, 101)
-                ack = copy.deepcopy(s.unit(s.rover_id).bandeja_mensajes[-1])
+                ack = copy.deepcopy(next(m for m in s.unit(s.rover_id).bandeja_mensajes
+                                              if m["datos"]["performative"] == "AGREE"))
                 s.step(s.rover_id, 102)
                 deadline = s.memory(s.rover_id).auxilio["hasta"]
                 # Even a later declared deadline cannot renew an already accepted ACK.
@@ -93,7 +94,8 @@ class RescueTests(unittest.TestCase):
                     s = RescueScenario(cls, letter)
                     s.step(s.rover_id, 100)
                     s.step(s.drone_id, 101)
-                    ack = s.unit(s.rover_id).bandeja_mensajes[-1]
+                    ack = next(m for m in s.unit(s.rover_id).bandeja_mensajes
+                               if m["datos"]["performative"] == "AGREE")
                     if field == "conversation_id":
                         ack["datos"][field] = "old-attempt"
                     elif field == "incidente":
@@ -160,12 +162,14 @@ class RescueTests(unittest.TestCase):
                 s.step(s.rover_id, 100)
                 request = copy.deepcopy(s.unit(s.drone_id).bandeja_mensajes[-1])
                 s.step(s.drone_id, 101)
-                self.assertEqual(len(s.unit(s.rover_id).bandeja_mensajes), 1)
+                self.assertEqual(sum(m["datos"]["performative"] == "AGREE"
+                                     for m in s.unit(s.rover_id).bandeja_mensajes), 1)
                 InstrumentedAPI(s.sim, s.rover_id).enviar_mensaje(
                     s.drone_id, request["asunto"], request["datos"],
                 )
                 s.step(s.drone_id, 103)
-                self.assertEqual(len(s.unit(s.rover_id).bandeja_mensajes), 1)
+                self.assertEqual(sum(m["datos"]["performative"] == "AGREE"
+                                     for m in s.unit(s.rover_id).bandeja_mensajes), 1)
                 self.assertEqual(s.memory(s.drone_id).rescate_actual["agree_tick"], 101)
 
     def test_stale_failure_does_not_cancel_current_confirmation(self):
@@ -293,4 +297,4 @@ class RescueTests(unittest.TestCase):
                 aux = s.memory(s.rover_id).auxilio
                 self.assertEqual(aux["estado"], "confirmado")
                 self.assertEqual(aux["envios"], 4)
-                self.assertEqual(s.sim.stats_equipo[letter]["bateria_usada"], 7)
+                self.assertEqual(s.sim.stats_equipo[letter]["bateria_usada"], 9)

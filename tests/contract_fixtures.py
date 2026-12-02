@@ -97,6 +97,8 @@ class ContractScenario:
         view = self.view(self.manager_id)
         perception = self.sim._construir_percepcion(
             self.sim.unidades_por_id[self.manager_id])
+        self.team._preparar_auxilio(view, perception, self.api, self.manager)
+        self.team._preparar_reservas(view, perception, self.api, self.manager)
         self.team._preparar_contratos(view, perception, self.api, self.manager)
         self.manager.contactos_rovers[self.worker_id] = (
             self.worker.pos, self.worker.bateria, self.worker.estado, 100,
@@ -115,6 +117,14 @@ class ContractScenario:
         unit = self.sim.unidades_por_id[uid]
         mem = self.team._obtener_memoria(self.view(uid))
         self.sim.tick_count = tick
+        self.team._preparar_auxilio(
+            self.view(uid), self.sim._construir_percepcion(unit),
+            InstrumentedAPI(self.sim, uid), mem,
+        )
+        self.team._preparar_reservas(
+            self.view(uid), self.sim._construir_percepcion(unit),
+            InstrumentedAPI(self.sim, uid), mem,
+        )
         self.team._preparar_contratos(
             self.view(uid), self.sim._construir_percepcion(unit),
             InstrumentedAPI(self.sim, uid), mem,
