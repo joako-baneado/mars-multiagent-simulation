@@ -29,11 +29,24 @@ consejo; las unidades sin certificado vigente adoptan un modo conservador.
 Véase [difusión, métricas y límites](docs/DIFUSION_POLITICAS.md).
 Véase [protocolo y límites](docs/GOBIERNO_RECUPERABLE.md).
 
-## Resultados Destacados
+## Evaluación académica y evidencia histórica
 
-### 1. Torneo Oficial 4-Way (`benchmark_torneo.py`, 200 unidades, 8 partidas con rotación A/B/C/D)
+La evaluación principal usa **400 unidades: 60 rovers, 30 exploradores y 10
+recargadores por facción**, con cuatro rotaciones por semilla. Las 200 unidades
+son solo compatibilidad con la plantilla. Un corte de seguridad se registra como
+incompleto y solo publica ranking provisional; el ranking final local exige
+agotamiento y fase final nativa completa. Ningún benchmark local es el torneo
+oficial externo. Véase [configuración, resultados y límites](docs/EVALUACION_400.md).
 
-Las cuatro facciones autónomas logran victorias y superan ampliamente el techo de `EquipoBase` (`0.01563`):
+Las cifras competitivas de las tablas e imágenes históricas siguientes y de la
+tabla inicial de facciones corresponden a versiones anteriores. No son resultados
+del código actual ni acreditan finalización reglamentaria o latencia actual.
+
+## Resultados históricos
+
+### 1. Benchmark local histórico de 200 unidades (compatibilidad)
+
+La ejecución histórica reportó los siguientes datos; su diseño no completa las cuatro rotaciones por cada semilla:
 
 | Facción | Victorias (1.º) | Pos. Media | Ratio Medio | Min–Max Ratio | Hielo (u.) | Batería (%) | Activas (/50) | Mensajes | `p99` (ms) | Máx (ms) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -46,7 +59,7 @@ Las cuatro facciones autónomas logran victorias y superan ampliamente el techo 
 
 ### 2. Prueba de Estrés 4-Way a 400 Unidades Concurrentes (`100`/equipo, `seed=100`, 1200 ticks)
 
-Bajo congestión extrema, el ranking se invierte a favor de los mecanismos económicos de control de congestión (**COLMENA** y **CUERVO**), manteniendo las cuatro facciones muy por debajo del presupuesto de tiempo real (`< 40 ms/turno`):
+El corte histórico de 1200 ticks reportó los siguientes datos. No demuestra una partida completa ni cumplimiento actual del máximo de 40 ms:
 
 | Facción | Pos. | Ratio | Hielo (u.) | Batería (%) | Activas (/100) | Media (ms) | `p99` (ms) | Máx (ms) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -91,7 +104,7 @@ flowchart LR
 ├── equipoB.py                # RAVAGERS — Blitz Central Agresivo + CNP selectivo + búsqueda continua
 ├── equipoC.py                # COLMENA — Anillos concéntricos + Batch Digest + CNP por lotes + Condorcet
 ├── equipoD.py                # CUERVO — Rival-aware 5x5 + Race Check + Hook D + CNP dual + Aprobación
-├── benchmark_torneo.py       # Suite oficial 4-Way (8 semillas rotadas + estrés 400u + pruebas unitarias)
+├── benchmark_torneo.py       # Evaluación local 400u, bloques de 4 rotaciones y cortes explícitos
 ├── benchmark_equipoP.py      # Suite base LA AGENCIA vs. 3 EquipoBase (10 semillas, ablaciones y profiling)
 ├── entrenar_la_agencia.py    # Calibración offline de hiperparámetros vía RL-CEM paralelo
 ├── Enunciado.pdf             # Enunciado oficial del proyecto
@@ -179,12 +192,23 @@ python simulador.py
 ### 3. Reproducir benchmarks
 
 ```bash
-# Torneo oficial 4-Way (verificación rápida + 8 partidas rotadas + estrés 400u)
-python benchmark_torneo.py --quick --full
+# Diagnóstico funcional corto con 400 unidades
+python benchmark_torneo.py --quick
 
-# Suite base de LA AGENCIA vs. 3 EquipoBase (10 partidas, ablaciones y figuras)
-python benchmark_equipoP.py --quick --full
+# Evaluación principal: cuatro rotaciones por cada semilla
+python benchmark_torneo.py --full --seeds 100 117 --max-ticks 5000 --output evaluacion400.json
+
+# Compatibilidad explícita con las 200 unidades de la plantilla
+python benchmark_torneo.py --quick --compat200
+
+# Diagnóstico histórico de LA AGENCIA vs. tres EquipoBase
+python benchmark_equipoP.py --quick
 ```
+
+La evaluación `--full` devuelve código 2 si alguna partida llega al corte sin
+finalizar. Conserva el JSON y los archivos de cada rotación; no lo interpretes como
+un torneo final aprobado. `--check-latency` exige el máximo interno <40 ms de las
+cuatro facciones y devuelve 1 si falla; la validación representativa queda en P12.
 
 ### 4. Re-entrenar pesos con RL-CEM paralelo
 

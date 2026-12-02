@@ -1,7 +1,7 @@
 """
 benchmark_equipoP.py
 ====================
-Suite de verificación funcional, torneo multi-semilla paralelo, ablaciones por
+Diagnóstico histórico de una facción (no evaluación académica principal), ablaciones por
 sesión, profiling de latencia (200 y 400 unidades) y generación de figuras
 para el Informe Técnico de LA AGENCIA (`equipoA.py`).
 
@@ -68,79 +68,7 @@ def verificar_integridad_archivos_base(hashes_iniciales: Optional[Dict[str, str]
     return actuales
 
 
-class Simulador400(SimuladorMarte):
-    """
-    Subclase en memoria para prueba de estrés con 400 unidades concurrentes
-    (100 por equipo: 60 rovers, 30 exploradores, 10 recargadores), tal como
-    describe el enunciado, sin modificar `simulador.py`.
-    """
-
-    def _generar_unidades(self) -> None:
-        for letra in ("A", "B", "C", "D"):
-            bx, by = BASES_EQUIPO[letra]
-
-            def pos_spawn(radio_max: int) -> Tuple[int, int]:
-                dx = random.randint(-radio_max, radio_max)
-                dy = random.randint(-radio_max, radio_max)
-                return (
-                    int(clamp(bx + dx, 0, GRID_W - 1)),
-                    int(clamp(by + dy, 0, GRID_H - 1)),
-                )
-
-            for i in range(60):
-                p = pos_spawn(4)
-                uid = f"{letra}_rover_{i}"
-                u = UnidadSim(
-                    id=uid,
-                    equipo=letra,
-                    tipo="rover",
-                    pos=p,
-                    prev_pos=p,
-                    bateria=100.0,
-                    carga=0,
-                    capacidad=CAPACIDAD_ROVER,
-                    move_interval=TICK_DT * 2.0,
-                    interp_dur=TICK_DT * 2.0,
-                )
-                self.unidades.append(u)
-                self.unidades_por_id[uid] = u
-
-            for i in range(30):
-                p = pos_spawn(3)
-                uid = f"{letra}_expl_{i}"
-                u = UnidadSim(
-                    id=uid,
-                    equipo=letra,
-                    tipo="dron_explorador",
-                    pos=p,
-                    prev_pos=p,
-                    bateria=100.0,
-                    carga=0,
-                    capacidad=0,
-                    move_interval=TICK_DT,
-                    interp_dur=TICK_DT,
-                )
-                self.unidades.append(u)
-                self.unidades_por_id[uid] = u
-
-            for i in range(10):
-                p = pos_spawn(1)
-                uid = f"{letra}_rec_{i}"
-                u = UnidadSim(
-                    id=uid,
-                    equipo=letra,
-                    tipo="dron_recarga",
-                    pos=p,
-                    prev_pos=p,
-                    bateria=100.0,
-                    carga=0,
-                    capacidad=0,
-                    carga_recarga=1,
-                    move_interval=TICK_DT,
-                    interp_dur=TICK_DT,
-                )
-                self.unidades.append(u)
-                self.unidades_por_id[uid] = u
+from verification.populations import Simulador400, SimuladorEvaluacion200
 
 
 def ejecutar_simulacion(
@@ -155,7 +83,7 @@ def ejecutar_simulacion(
     random.seed(seed)
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        sim = Simulador400() if usar_400 else SimuladorMarte()
+        sim = Simulador400() if usar_400 else SimuladorEvaluacion200()
 
     cobertura = CoverageObserver((GRID_W, GRID_H))
     for letra in ("A", "B", "C", "D"):
@@ -183,20 +111,21 @@ def ejecutar_simulacion(
     pos_ranking = next(i + 1 for i, f in enumerate(ranking) if f["letra"] == letra_p)
     fila_p = next(f for f in ranking if f["letra"] == letra_p)
 
-    if usar_400:
-        activas_p = sum(1 for u in sim.unidades if u.equipo == letra_p and u.estado != "muerto")
-        fila_p["activas"] = activas_p
-        fila_p["muertas"] = 100 - activas_p
-
     return {
         "seed": seed,
         "letra_p": letra_p,
         "ticks": sim.tick_count,
         "fase_final_alcanzada": sim.fase_final,
+        "status": "complete" if sim.simulacion_terminada else "incomplete",
+        "ranking_caracter": "final_local" if sim.simulacion_terminada else "provisional",
+        "population": len(sim.unidades),
+        "purpose": "historical_single_faction_diagnostic",
+        "official_external_tournament": False,
         "hielo_inicial": sim.hielo_inicial,
         "hielo_restante": sum(sim.hielo.values()),
         "ranking": ranking,
-        "posicion_p": pos_ranking,
+        "posicion_p": pos_ranking if sim.simulacion_terminada else None,
+        "posicion_provisional_p": pos_ranking,
         "fila_p": fila_p,
         "profiling": eq_p.obtener_resumen_profiling(),
         "cobertura_por_tick": {v["tick"]: v["total_cells"]
@@ -215,11 +144,13 @@ def _worker_torneo(args: Tuple[int, str, Dict[str, float], int]) -> Dict[str, An
     return {
         "seed": seed,
         "esquina": lp,
+        "status": res["status"], "ranking_caracter": res["ranking_caracter"],
         "ticks": res["ticks"],
         "posicion_p": res["posicion_p"],
+        "posicion_provisional_p": res["posicion_provisional_p"],
         "fila_p": res["fila_p"],
         "otros_ratios": otros,
-        "ranking_completo": res["ranking"],
+        "ranking_snapshot": res["ranking"],
     }
 
 
@@ -354,7 +285,7 @@ def generar_figuras(datos: Dict[str, Any]) -> None:
     for patch, col in zip(bp["boxes"], colores):
         patch.set_facecolor(col)
         patch.set_alpha(0.75)
-    ax.set_title("Torneo Multi-Semilla (10 Partidas): Distribución de Ratio")
+    ax.set_title("Diagnóstico histórico: Ratio al cierre o corte de seguridad")
     ax.set_ylabel("Ratio = Recursos en Base / Batería Total Usada")
     fig.tight_layout()
     fig.savefig(FIGURAS_DIR / "torneo_ratio.png", dpi=180)
@@ -390,7 +321,7 @@ def correr_benchmark_completo() -> None:
         with comp_path.open("r", encoding="utf-8") as f:
             comp_rl = json.load(f)
 
-    print(f"\n[A] Torneo Multi-Semilla paralelo ({workers} workers, 10 partidas, rotando A/B/C/D)...")
+    print(f"\n[A] Diagnóstico histórico paralelo ({workers} workers, 10 cortes sin bloque completo por semilla)...")
     letras = ("A", "B", "C", "D")
     tareas_torneo = [(100 + i * 17, letras[i % 4], params_opt, 1500) for i in range(10)]
     with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
@@ -398,7 +329,7 @@ def correr_benchmark_completo() -> None:
 
     for i, t in enumerate(torneo_res, start=1):
         print(
-            f"  Partida {i:02d} (seed={t['seed']}, esq={t['esquina']}) -> Pos={t['posicion_p']}/4 | "
+            f"  Partida {i:02d} (seed={t['seed']}, esq={t['esquina']}, estado={t['status']}) -> PosSnapshot={t['posicion_provisional_p']}/4 | "
             f"Ratio={t['fila_p']['ratio']:.4f} | Hielo={t['fila_p']['recursos']} | "
             f"Bat={t['fila_p']['bateria']:.1f}% | MaxBase={max(t['otros_ratios']):.4f}"
         )
