@@ -147,3 +147,19 @@ rondas fallidas y autoridades conocidas por supervivientes; el estado del primar
 es solo evaluación. No debe confundirse con detección de muerte desde la estrategia.
 Véase [GOBIERNO_RECUPERABLE.md](GOBIERNO_RECUPERABLE.md) para parámetros,
 resultados observados y límites de quorum, particiones y difusión pendiente P10.
+
+## Difusión de políticas (P10)
+
+`tests.test_policy_dissemination` exige entrega pagada a 50 unidades, reparación
+tras partición/muerte, última réplica a límite de saltos, cola completa, plazos,
+versiones/autoridad nueva, adjuntos sin perder observaciones, modo seguro y efectos
+reales de B fuera del consejo. `tests.test_policy_observer` verifica denominadores
+con unidades sin memoria o muertas y energía de llamadas reales. Son 165 pruebas
+en la batería completa. La prueba P09 de falta de quorum comprueba conservación
+hasta tick 90; desde tick 96 P10 activa el fallback local si no existe certificado.
+
+`python -m verification.policy_scenarios --output difusion.json` reproduce ocho
+escenarios con posiciones fijas y una primera versión congelada. El observador del
+benchmark registra por separado adopción con movimiento real, sin excluir a las
+unidades que aún conservan versiones anteriores. Parámetros, plazos condicionales
+y resultados: [DIFUSION_POLITICAS.md](DIFUSION_POLITICAS.md).
