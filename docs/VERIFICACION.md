@@ -3,7 +3,8 @@
 Esta suite comprueba integración y herramientas de evaluación. **Que pase no
 significa que las seis sesiones estén aprobadas.** Incluye regresiones de
 [contratos](P02_CONTRATOS.md) y [rescates fiables](RESCATES_FIABLES.md).
-Los demás fallos siguen pendientes en los planes de reservas y posteriores.
+También cubre [reservas distribuidas](RESERVAS_TAREAS.md). Los demás requisitos
+siguen pendientes en los planes posteriores.
 
 ## Comandos
 
@@ -99,7 +100,7 @@ el defecto como comportamiento deseable ni usa expectedFailure para ocultarlo.
 |---|---|---|
 | Adjudicación remota de A | Veta (20,20), 5 unidades, ahora mediante subasta completa: se recuerda y ejecuta | P02 corregido y cubierto por regresiones |
 | Auxilio sin recargador A/B/C/D | Decisiones en ticks 100, 140 y 200; ahora tres intentos y ninguna espera falsa | Corregido y cubierto por regresiones de rescate |
-| Empate en veta pequeña de A | Dos rovers en (4,4) hacia una veta de 1 unidad en (6,4) | P04 |
+| Empate en veta pequeña de A | Dos rovers en (4,4): un solo titular para la veta de 1 unidad en (6,4) | Corregido y cubierto por regresiones de reservas |
 
 La reproducción lenta de gobernanza y latencia de la auditoría se conserva como
 opción explícita, fuera de CI y de las pruebas base:
