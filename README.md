@@ -123,6 +123,10 @@ código previo; se regenerarán en P13/P14.
 [Las solicitudes de rescate](docs/RESCATES_FIABLES.md) ahora tienen reintentos,
 confirmaciones correlacionadas, deduplicación y presupuesto energético en A/B/C/D.
 
+[Las reservas distribuidas](docs/RESERVAS_TAREAS.md) añaden desempate local,
+adopción confirmada de contratos, resolución de conflictos y recuperación por
+liberación o vencimiento, con mensajería de costo real.
+
 ### 1. Requisitos e instalación
 
 ```bash
