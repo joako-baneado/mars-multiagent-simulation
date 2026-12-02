@@ -93,6 +93,17 @@ class _MemoriaRavager:
     # Estado privado de auxilio y deduplicacion temporal.
     auxilio: Dict[str, Any] = field(default_factory=dict)
     tick_auxilio: int = 0
+    # Reservas conocidas solo por percepcion local y mensajeria con costo.
+    reservas_tareas: Dict[Any, Dict[str, Any]] = field(default_factory=dict)
+    reservas_cerradas: Dict[Any, Any] = field(default_factory=dict)
+    avisos_reserva: Dict[Any, int] = field(default_factory=dict)
+    contactos_reserva: List[str] = field(default_factory=list)
+    competidores_reserva: List[Any] = field(default_factory=list)
+    ocupados_reserva: Any = None
+    reserva_local: Optional[Dict[str, Any]] = None
+    intencion_tarea: Any = None
+    tick_reservas: int = 0
+    conflictos_reserva: int = 0
     saldo_auxilio: float = 100.0
     rescates_cerrados: Dict[Any, int] = field(default_factory=dict)
     hielo: Dict[Tuple[int, int], _CreenciaHielo] = field(default_factory=dict)
@@ -111,6 +122,314 @@ class _MemoriaRavager:
     en_reposo: bool = False
     modo_ultra_safe: bool = False
     hielo_depositado: int = 0
+
+
+class _ReservasMixin:
+    """Reservas privadas, versionadas y comunicadas; sin registro global oculto."""
+
+    def _token_reserva(self, reserva):
+        return (reserva["gestor"], reserva["conversacion"], reserva["titular"])
+
+    def _orden_reserva(self, reserva):
+        return (0 if reserva["clase"] == "contrato" else 1,
+                *self._token_reserva(reserva))
+
+    def _datos_reserva(self, datos, tick, liberacion=False):
+        """Rechaza claves invalidas, relojes falsos y concesiones desmedidas."""
+        try:
+            r = dict(datos)
+            for campo in ("gestor", "titular"):
+                if not isinstance(r[campo], str) or not r[campo].startswith(self.letra + "_"):
+                    return None
+            if not isinstance(r["conversacion"], str) or not r["conversacion"]:
+                return None
+            if r["clase"] not in ("contrato", "local"):
+                return None
+            inicio, hasta = r["version"], r["hasta"]
+            if (type(inicio) is not int or type(hasta) is not int
+                    or not inicio <= hasta <= inicio + (120 if r["clase"] == "contrato" else 12)
+                    or inicio > tick
+                    or (not liberacion and hasta < tick)):
+                return None
+            if not isinstance(r["claves"], (list, tuple)) or not 1 <= len(r["claves"]) <= 4:
+                return None
+            claves = []
+            for tipo, objetivo in r["claves"]:
+                if tipo == "hielo":
+                    if (not isinstance(objetivo, (list, tuple)) or len(objetivo) != 2
+                            or any(type(v) is not int for v in objetivo)
+                            or not all(0 <= objetivo[i] < self.grid_size[i] for i in (0, 1))):
+                        return None
+                    objetivo = tuple(objetivo)
+                elif tipo not in ("restos", "rescate") or not isinstance(objetivo, str):
+                    return None
+                claves.append((tipo, objetivo))
+            if len(set(claves)) != len(claves):
+                return None
+            r["claves"] = tuple(claves)
+            return r
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def _crear_reserva(self, mem, claves, titular, conversacion, clase="contrato"):
+        return {"gestor": mem.uid, "titular": titular, "conversacion": conversacion,
+                "clase": clase, "version": mem.tick_reservas,
+                "hasta": mem.tick_reservas + (120 if clase == "contrato" else 12),
+                "claves": tuple(claves)}
+
+    def _instalar_reserva(self, mem, reserva):
+        token = self._token_reserva(reserva)
+        for clave in reserva["claves"]:
+            cierre = mem.reservas_cerradas.get((clave, token))
+            if cierre and cierre[0] >= reserva["version"]:
+                return False
+            actual = mem.reservas_tareas.get(clave)
+            if actual and self._token_reserva(actual) != token:
+                if self._orden_reserva(actual) < self._orden_reserva(reserva):
+                    return False
+            elif actual and actual["version"] > reserva["version"]:
+                return False
+        mem.ocupados_reserva = None
+        for clave in reserva["claves"]:
+            mem.reservas_tareas[clave] = dict(reserva)
+            if hasattr(mem, "reservas_ajenas"):
+                if reserva["titular"] != mem.uid:
+                    mem.reservas_ajenas[clave] = reserva["hasta"]
+                else:
+                    mem.reservas_ajenas.pop(clave, None)
+        return True
+
+    def _enviar_reserva(self, api, mem, reserva, liberar=False, destinos=()):
+        """A lo sumo dos destinatarios conocidos; costo registrado por API normal."""
+        candidatos = list(dict.fromkeys(destinos)) if destinos else list(mem.contactos_reserva)
+        candidatos = [uid for uid in candidatos if uid != mem.uid][:2]
+        enviar = getattr(self, "_enviar_acl", None) or self._enviar_acl_directo
+        contenido = {"evento": "liberar" if liberar else "reservar",
+                     "evento_tick": mem.tick_reservas, "reserva": reserva}
+        if any(tipo == "rescate" for tipo, _ in reserva["claves"]):
+            contenido["tipo_tarea"] = "rescate"
+        for uid in candidatos:
+            if getattr(mem, "saldo_auxilio", 100) <= 1.5:
+                break
+            enviar(api, mem, uid, "INFORM", "task-reservations",
+                   reserva["conversacion"], contenido)
+
+    def _liberar_reserva(self, api, mem, reserva, destinos=()):
+        mem.ocupados_reserva = None
+        token = self._token_reserva(reserva)
+        for clave in reserva["claves"]:
+            actual = mem.reservas_tareas.get(clave)
+            mem.reservas_cerradas[(clave, token)] = (mem.tick_reservas, mem.tick_reservas + 240)
+            if actual and self._token_reserva(actual) == token:
+                del mem.reservas_tareas[clave]
+                if hasattr(mem, "reservas_ajenas"):
+                    mem.reservas_ajenas.pop(clave, None)
+        self._enviar_reserva(api, mem, reserva, True, destinos)
+
+    def _recibir_reserva(self, unidad, api, mem, emisor, contenido):
+        if not isinstance(contenido, dict):
+            return
+        evento, instante = contenido.get("evento"), contenido.get("evento_tick")
+        if (evento not in ("reservar", "liberar") or type(instante) is not int
+                or not instante <= mem.tick_reservas <= instante + 12):
+            return
+        reserva = self._datos_reserva(contenido.get("reserva"), mem.tick_reservas,
+                                      evento == "liberar")
+        if not reserva or not isinstance(emisor, str) or not emisor.startswith(self.letra + "_"):
+            return
+        if evento == "liberar" and emisor not in (reserva["gestor"], reserva["titular"]):
+            return
+        token = self._token_reserva(reserva)
+        if evento == "liberar":
+            mem.ocupados_reserva = None
+            for clave in reserva["claves"]:
+                actual = mem.reservas_tareas.get(clave)
+                mem.reservas_cerradas[(clave, token)] = (instante, mem.tick_reservas + 240)
+                if (actual and self._token_reserva(actual) == token
+                        and actual["version"] <= instante):
+                    del mem.reservas_tareas[clave]
+                    if hasattr(mem, "reservas_ajenas"):
+                        mem.reservas_ajenas.pop(clave, None)
+            return
+        # El titular confirma recepcion/adopcion; un ACCEPT enviado aun no es prueba.
+        adjudicacion = getattr(mem, "adjudicaciones_contrato", {}).get(reserva["conversacion"])
+        if reserva["gestor"] == mem.uid and reserva["titular"] != mem.uid:
+            if (not adjudicacion or adjudicacion.get("reserva") != reserva
+                    or (not adjudicacion.get("confirmada")
+                        and mem.tick_reservas > adjudicacion["acuse_hasta"])):
+                return
+        if (adjudicacion and emisor == adjudicacion["postor"]
+                and adjudicacion.get("reserva") == reserva):
+            adjudicacion["confirmada"] = True
+            adjudicacion["hasta"] = reserva["hasta"]
+        anteriores = [mem.reservas_tareas[k] for k in reserva["claves"]
+                      if k in mem.reservas_tareas
+                      and self._token_reserva(mem.reservas_tareas[k]) != token]
+        if self._instalar_reserva(mem, reserva):
+            desplazadas = {self._token_reserva(r): r for r in anteriores}
+            for otra in list(desplazadas.values())[:1]:
+                self._avisar_conflicto(api, mem, reserva, otra)
+        elif anteriores:
+            ganadora = min(anteriores, key=self._orden_reserva)
+            self._avisar_conflicto(api, mem, ganadora, reserva)
+
+    def _avisar_conflicto(self, api, mem, ganadora, perdedora):
+        par = (self._token_reserva(ganadora), self._token_reserva(perdedora))
+        if mem.tick_reservas - mem.avisos_reserva.get(par, -999) < 8:
+            return
+        mem.avisos_reserva[par] = mem.tick_reservas
+        # Un aliado puede reenviar conocimiento pagado, sin renovar su version/TTL.
+        self._enviar_reserva(api, mem, ganadora, destinos=(perdedora["titular"],
+                                                         perdedora["gestor"]))
+
+    def _preparar_reservas(self, unidad, percepcion, api, mem):
+        tick = percepcion.tick
+        mem.tick_reservas = tick
+        mem.intencion_tarea = None
+        mem.ocupados_reserva = None
+        mem.competidores_reserva = [
+            (a["id"], tuple(a["pos"])) for a in percepcion.aliados_visible
+            if a["tipo"] == "rover" and a["estado"] == "activo"
+            and a["bateria"] > UMBRAL_BATERIA_BAJA
+        ]
+        mem.contactos_reserva = [a["id"] for a in sorted(
+            (a for a in percepcion.aliados_visible if a["id"] != unidad.id),
+            key=lambda a: (distancia_chebyshev(unidad.pos, tuple(a["pos"])), a["id"]),
+        )]
+        mem.reservas_tareas = {k: r for k, r in mem.reservas_tareas.items() if r["hasta"] >= tick}
+        mem.reservas_cerradas = {k: r for k, r in mem.reservas_cerradas.items() if r[1] >= tick}
+        mem.avisos_reserva = {k: t for k, t in mem.avisos_reserva.items() if tick - t <= 16}
+        for msg in percepcion.mensajes:
+            datos = msg.get("datos", {})
+            if datos.get("ontology") == "task-reservations":
+                self._recibir_reserva(unidad, api, mem, msg.get("emisor_id"),
+                                      datos.get("content"))
+        for conv, adjudicacion in list(getattr(mem, "adjudicaciones_contrato", {}).items()):
+            if not adjudicacion.get("confirmada") and tick > adjudicacion.get("acuse_hasta", tick):
+                reserva = adjudicacion.get("reserva")
+                if reserva:
+                    self._liberar_reserva(api, mem, reserva,
+                                         destinos=(adjudicacion["postor"],))
+                del mem.adjudicaciones_contrato[conv]
+
+    def _puede_reservar(self, unidad, percepcion, mem, clave, pos):
+        reserva = mem.reservas_tareas.get(clave)
+        if reserva:
+            return reserva["titular"] == unidad.id
+        if unidad.tipo != "rover":
+            return True
+        rivales = [(distancia_chebyshev(unidad.pos, pos), unidad.id)]
+        if mem.ocupados_reserva is None:
+            mem.ocupados_reserva = {r["titular"] for r in mem.reservas_tareas.values()}
+        for uid, posicion in mem.competidores_reserva:
+            if uid not in mem.ocupados_reserva:
+                rivales.append((distancia_chebyshev(posicion, pos), uid))
+        return min(rivales)[1] == unidad.id
+
+    def _contrato_reservado(self, mem):
+        contrato = getattr(mem, "contrato_actual", None)
+        if not contrato:
+            return True
+        reserva = contrato.get("reserva")
+        return reserva is not None and all(
+            clave in mem.reservas_tareas
+            and self._token_reserva(mem.reservas_tareas[clave]) == self._token_reserva(reserva)
+            for clave in reserva["claves"]
+        )
+
+    def _accion_reservada(self, unidad, percepcion, api, mem, accion):
+        """Revalidacion final: cubre extraccion/consumo que saltan la seleccion."""
+        intencion = mem.intencion_tarea
+        contrato = getattr(mem, "contrato_actual", None)
+        if contrato:
+            return accion  # Revalidado antes por _accion_contrato.
+        if accion[0] == "extraer":
+            intencion = (("hielo", unidad.pos), unidad.pos)
+        elif accion[0] == "consumir_restos":
+            resto = mem.restos.get(accion[1])
+            if resto:
+                intencion = (("restos", accion[1]), resto.pos)
+        elif unidad.estado == "consumiendo" and mem.reserva_local:
+            return accion  # El motor mantiene el proceso hasta terminar.
+        if not intencion:
+            if mem.reserva_local:
+                self._liberar_reserva(api, mem, mem.reserva_local)
+                mem.reserva_local = None
+            return accion
+        clave, pos = intencion
+        if not self._puede_reservar(unidad, percepcion, mem, clave, pos):
+            mem.conflictos_reserva += 1
+            if mem.reserva_local:
+                self._liberar_reserva(api, mem, mem.reserva_local)
+                mem.reserva_local = None
+            mem.objetivo_hielo = None
+            mem.objetivo_restos = None
+            return ("esperar",)
+        anterior = mem.reserva_local
+        if anterior and clave not in anterior["claves"]:
+            self._liberar_reserva(api, mem, anterior)
+            anterior = None
+        if not anterior or mem.tick_reservas - anterior["version"] >= 8:
+            conversacion = (anterior["conversacion"] if anterior
+                            else f"local_{unidad.id}_{percepcion.tick}")
+            reserva = self._crear_reserva(mem, (clave,), unidad.id, conversacion, "local")
+            if not self._instalar_reserva(mem, reserva):
+                return ("esperar",)
+            mem.reserva_local = reserva
+            self._enviar_reserva(api, mem, reserva)
+            if mem.saldo_auxilio <= UMBRAL_BATERIA_BAJA and unidad.tipo == "rover":
+                return ("solicitar_recarga",)
+        return accion
+
+    def _subasta_reservable(self, mem, claves):
+        claves = set(claves)
+        if any(k in mem.reservas_tareas for k in claves):
+            return False
+        for sub in mem.subastas_activas.values():
+            datos = {self._campo_contrato: sub.tipo, **sub.datos}
+            tarea = self._tarea_contrato(datos)
+            if not sub.cerrada and tarea and claves.intersection(self._claves_tarea(tarea)):
+                return False
+        return not any(claves.intersection(self._claves_tarea(a["tarea"]))
+                       for a in mem.adjudicaciones_contrato.values())
+
+    def _adjudicar_reservado(self, unidad, percepcion, api, mem):
+        stats = getattr(self, "stats_vickrey", None) or self.stats_cnp
+        for conv, sub in list(mem.subastas_activas.items()):
+            if (not sub.cerrada and percepcion.tick < sub.tick_cierre
+                    and len(sub.propuestas) < len(sub.candidatos_enviados)):
+                continue
+            datos = {self._campo_contrato: sub.tipo, **sub.datos}
+            tarea = self._tarea_contrato(datos)
+            claves = self._claves_tarea(tarea) if tarea else []
+            disponibles = not any(k in mem.reservas_tareas for k in claves)
+            disponibles = disponibles and not any(
+                set(claves).intersection(self._claves_tarea(a["tarea"]))
+                for a in mem.adjudicaciones_contrato.values()
+            )
+            propuestas = sorted(sub.propuestas, key=lambda p: (
+                p.get("cost", -p.get("bid", 0)), -p["bateria"], p["postor"],
+            ))
+            ganador = None
+            if tarea and disponibles:
+                for propuesta in propuestas:
+                    uid = propuesta["postor"]
+                    if self._enviar_acl(api, mem, uid, "ACCEPT_PROPOSAL",
+                                        self._ontologia_contrato, conv, datos):
+                        ganador = uid
+                        stats["accept_enviados"] += 1
+                        break
+            reserva = mem.adjudicaciones_contrato.get(conv, {}).get("reserva")
+            for propuesta in propuestas:
+                if propuesta["postor"] == ganador:
+                    continue
+                rechazo = dict(datos)
+                if reserva:
+                    rechazo["_reserva"] = reserva
+                if self._enviar_acl(api, mem, propuesta["postor"], "REJECT_PROPOSAL",
+                                    self._ontologia_contrato, conv, rechazo):
+                    stats["reject_enviados"] += 1
+            del mem.subastas_activas[conv]
 
 
 class _RescatesMixin:
@@ -310,6 +629,9 @@ class _RescatesMixin:
         contrato = getattr(mem, "contrato_actual", None)
         # El contrato CNP ya enviara su resultado al administrador correlacionado.
         contratado = contrato and contrato["tarea"]["tipo"] == "rescate"
+        if not contratado and mision.get("reserva"):
+            self._liberar_reserva(api, mem, mision["reserva"],
+                                 destinos=(mision["rover_id"], *mem.contactos_reserva))
         if motivo != "completado" and not contratado and unidad.bateria > 1.5:
             self._enviar_auxilio(
                 api, mem, mision["rover_id"], "FAILURE", mision["conversation_id"],
@@ -322,6 +644,9 @@ class _RescatesMixin:
         incidente = contenido.get("incidente", conv_id)
         mision = dict(mem.rescate_actual) if mem.rescate_actual else None
         if not self._rescate_viable(unidad, percepcion, mem, pos):
+            return False
+        ocupada = mem.reservas_tareas.get(("rescate", rover))
+        if ocupada and ocupada["titular"] != unidad.id:
             return False
         if mision and (mision["rover_id"] != rover or mision["incidente"] != incidente):
             return False
@@ -344,6 +669,18 @@ class _RescatesMixin:
         if not enviado:
             return False
         mision["agree_tick"] = percepcion.tick
+        contrato = getattr(mem, "contrato_actual", None)
+        if not mision.get("reserva"):
+            reserva = contrato.get("reserva") if contrato else None
+            if not reserva:
+                reserva = self._crear_reserva(mem, (("rescate", rover),), unidad.id,
+                                              "request_" + incidente)
+                reserva["hasta"] = min(reserva["hasta"], mision["hasta"])
+                if not self._instalar_reserva(mem, reserva):
+                    return False
+                self._enviar_reserva(api, mem, reserva,
+                                     destinos=(rover, *mem.contactos_reserva))
+            mision["reserva"] = reserva
         mem.rescate_actual = mision
         mem.ticks_en_rescate = 0
         return True
@@ -398,6 +735,13 @@ class _RescatesMixin:
         mision = mem.rescate_actual
         if not mision:
             return None
+        reserva = mision.get("reserva")
+        if reserva and any(
+                k not in mem.reservas_tareas
+                or self._token_reserva(mem.reservas_tareas[k]) != self._token_reserva(reserva)
+                for k in reserva["claves"]):
+            self._terminar_mision_auxilio(unidad, api, mem, "reserva_perdida")
+            return None
         pos = mision["pos"]
         aliado = next((a for a in percepcion.aliados_visible
                        if a["id"] == mision["rover_id"]), None)
@@ -420,7 +764,7 @@ class _RescatesMixin:
         return ("mover", *self._paso_seguro(unidad.pos, pos, mem, percepcion.tick))
 
 
-class EquipoB(_RescatesMixin, EquipoBase):
+class EquipoB(_ReservasMixin, _RescatesMixin, EquipoBase):
     """
     Facción RAVAGERS: recolección masiva de hielo con Blitz Central Agresivo,
     encadenamiento 5/5, FIPA-ACL ultra-ligero y Modo Reposo de conservación.
@@ -1021,6 +1365,10 @@ class EquipoB(_RescatesMixin, EquipoBase):
         mejor_target: Any = None
 
         for pos, cr in mem.hielo.items():
+            if not self._puede_reservar(unidad, percepcion, mem, ("hielo", pos), pos):
+                if mem.objetivo_hielo == pos:
+                    mem.objetivo_hielo = None
+                continue
             # Anti-duplicación local en vetas pequeñas
             if cr.cantidad <= 2 and pos != mem.objetivo_hielo:
                 mi_d = distancia_chebyshev(unidad.pos, pos)
@@ -1072,6 +1420,8 @@ class EquipoB(_RescatesMixin, EquipoBase):
 
         if unidad.carga == 0 and unidad.bateria < 78.0 and not mem.modo_ultra_safe:
             for rid, cr in mem.restos.items():
+                if not self._puede_reservar(unidad, percepcion, mem, ("restos", rid), cr.pos):
+                    continue
                 d_ida = distancia_chebyshev(unidad.pos, cr.pos)
                 r_torm = self._riesgo_tormenta_segmento(unidad.pos, cr.pos, mem, tick)
                 u_val = 2.0 * (cr.combustible / 10.0) - 0.32 * d_ida - 2.6 * r_torm
@@ -1083,6 +1433,7 @@ class EquipoB(_RescatesMixin, EquipoBase):
         if unidad.carga > 0:
             if mejor_tipo == "hielo" and mejor_u > 0.8:
                 mem.objetivo_hielo = mejor_target
+                mem.intencion_tarea = (("hielo", mejor_target), mejor_target)
                 dx, dy = self._paso_seguro(unidad.pos, mejor_target, mem, tick)
                 return ("mover", dx, dy)
             if percepcion.base_aliada_cerca:
@@ -1092,6 +1443,7 @@ class EquipoB(_RescatesMixin, EquipoBase):
             return ("mover", dx, dy)
 
         if mejor_tipo == "restos" and mejor_target is not None and mejor_u > 0.0:
+            mem.intencion_tarea = (("restos", mejor_target["id"]), tuple(mejor_target["pos"]))
             r_id = mejor_target["id"]
             r_pos = tuple(mejor_target["pos"])
             if distancia_chebyshev(unidad.pos, r_pos) <= 1:
@@ -1101,6 +1453,7 @@ class EquipoB(_RescatesMixin, EquipoBase):
 
         if mejor_tipo == "hielo" and mejor_target is not None:
             mem.objetivo_hielo = mejor_target
+            mem.intencion_tarea = (("hielo", mejor_target), mejor_target)
             dx, dy = self._paso_seguro(unidad.pos, mejor_target, mem, tick)
             return ("mover", dx, dy)
 
@@ -1144,14 +1497,19 @@ class EquipoB(_RescatesMixin, EquipoBase):
             mem = self._mem_privada(unidad)
             self._actualizar_percepcion(unidad, percepcion, mem)
             self._preparar_auxilio(unidad, percepcion, api, mem)
+            self._preparar_reservas(unidad, percepcion, api, mem)
             self._procesar_mensajes(unidad, percepcion, api, mem)
 
             accion_bat = self._manejar_bateria_baja_r(unidad, percepcion, api, mem)
             if accion_bat is not None:
-                return accion_bat
+                return self._accion_reservada(
+                    unidad, percepcion, api, mem, accion_bat
+                )
 
             if unidad.estado == "consumiendo":
-                return ("esperar",)
+                return self._accion_reservada(
+                    unidad, percepcion, api, mem, ("esperar",)
+                )
 
             # Activación de Modo Reposo tras alcanzar cuota (conservando escuadrón élite ultra-safe)
             idx_u = self._idx_uid(unidad.id)
@@ -1173,10 +1531,14 @@ class EquipoB(_RescatesMixin, EquipoBase):
             if mem.en_reposo:
                 if unidad.tipo == "rover" and unidad.carga > 0:
                     if percepcion.base_aliada_cerca:
-                        return self._depositar_y_contabilizar(unidad, mem)
+                        return self._accion_reservada(
+                            unidad, percepcion, api, mem, self._depositar_y_contabilizar(unidad, mem)
+                        )
                     dest = self._punto_perimetro_base(unidad.pos, percepcion.base_pos)
                     dx, dy = self._paso_seguro(unidad.pos, dest, mem, percepcion.tick)
-                    return ("mover", dx, dy)
+                    return self._accion_reservada(
+                        unidad, percepcion, api, mem, ("mover", dx, dy)
+                    )
                 # Evasión mínima solo si una tormenta entra exactamente encima
                 en_torm = any(
                     math.hypot(unidad.pos[0] - t.fx, unidad.pos[1] - t.fy) <= t.radio + 0.3
@@ -1186,19 +1548,31 @@ class EquipoB(_RescatesMixin, EquipoBase):
                 if en_torm:
                     ev = self._evadir_tormenta_estatico(unidad.pos, mem, percepcion.tick)
                     if ev is not None:
-                        return ("mover", ev[0], ev[1])
-                return ("esperar",)
+                        return self._accion_reservada(
+                            unidad, percepcion, api, mem, ("mover", ev[0], ev[1])
+                        )
+                return self._accion_reservada(
+                    unidad, percepcion, api, mem, ("esperar",)
+                )
 
             if not mem.modo_ultra_safe:
                 accion_restos = self._reportar_y_evaluar_restos(unidad, percepcion, api, mem)
                 if accion_restos is not None:
-                    return accion_restos
+                    return self._accion_reservada(
+                        unidad, percepcion, api, mem, accion_restos
+                    )
 
             if unidad.tipo == "dron_explorador":
-                return self._decidir_explorador(unidad, percepcion, mem)
+                return self._accion_reservada(
+                    unidad, percepcion, api, mem, self._decidir_explorador(unidad, percepcion, mem)
+                )
             if unidad.tipo == "dron_recarga":
-                return self._decidir_recargador(unidad, percepcion, api, mem)
-            return self._decidir_rover(unidad, percepcion, mem)
+                return self._accion_reservada(
+                    unidad, percepcion, api, mem, self._decidir_recargador(unidad, percepcion, api, mem)
+                )
+            return self._accion_reservada(
+                unidad, percepcion, api, mem, self._decidir_rover(unidad, percepcion, mem)
+            )
         finally:
             dt_ms = (time.perf_counter() - t0) * 1000.0
             t_cur = percepcion.tick
