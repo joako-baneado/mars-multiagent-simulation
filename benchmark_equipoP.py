@@ -11,6 +11,8 @@ de solo lectura y verifica sus hashes SHA-256 antes y después de ejecutarse.
 
 from __future__ import annotations
 
+from verification.coverage import CoverageObserver
+
 import argparse
 import concurrent.futures
 import contextlib
@@ -155,6 +157,7 @@ def ejecutar_simulacion(
     with contextlib.redirect_stdout(buf):
         sim = Simulador400() if usar_400 else SimuladorMarte()
 
+    cobertura = CoverageObserver((GRID_W, GRID_H))
     for letra in ("A", "B", "C", "D"):
         if letra == letra_p:
             eq = EquipoA(
@@ -168,9 +171,12 @@ def ejecutar_simulacion(
             eq.nombre = f"Equipo {letra} (Base)"
         eq.inicializar(letra, BASES_EQUIPO[letra], (GRID_W, GRID_H))
         sim.equipos[letra] = eq
+        cobertura.wrap(eq)
 
     while not sim.simulacion_terminada and sim.tick_count < max_ticks:
         sim.actualizar(TICK_DT)
+        cobertura.sample(sim.tick_count)
+    cobertura.sample(sim.tick_count, force=True)
 
     ranking = sim.obtener_ranking()
     eq_p: EquipoA = sim.equipos[letra_p]  # type: ignore[assignment]
@@ -193,7 +199,9 @@ def ejecutar_simulacion(
         "posicion_p": pos_ranking,
         "fila_p": fila_p,
         "profiling": eq_p.obtener_resumen_profiling(),
-        "cobertura_por_tick": dict(eq_p.cobertura_por_tick),
+        "cobertura_por_tick": {v["tick"]: v["total_cells"]
+                               for v in cobertura.result(letra_p, sim.tick_count)["curve"]},
+        "coverage": cobertura.result(letra_p, sim.tick_count),
         "historial_consenso": list(eq_p.historial_consenso),
         "transiciones_fsm": dict(eq_p.transiciones_fsm),
         "latencias_turno_ms": list(eq_p.latencias_turno_ms.values()),
@@ -279,11 +287,23 @@ def generar_figuras(datos: Dict[str, Any]) -> None:
         ticks = sorted(int(k) for k in cov.keys())
         pcts = [(cov[str(t)] if str(t) in cov else cov[t]) / (GRID_W * GRID_H) * 100.0 for t in ticks]
         fig, ax = plt.subplots(figsize=(6.8, 3.6))
-        ax.plot(ticks, pcts, color="#1f77b4", lw=2.2)
+        ax.plot(ticks, pcts, color="#1f77b4", lw=2.2, label="Total")
+        curva = datos["experimento_referencia"].get("coverage", {}).get("curve", [])
+        for rol, nombre in (("dron_explorador", "Exploradores"), ("rover", "Rovers"),
+                            ("dron_recarga", "Recargadores")):
+            if curva:
+                ax.plot([p["tick"] for p in curva],
+                        [100 * p["cells_by_role"][rol] / (GRID_W * GRID_H) for p in curva],
+                        label=nombre, lw=1.3)
+        if curva:
+            ax.plot([p["tick"] for p in curva],
+                    [100 * p["exclusive_explorer_cells"] / (GRID_W * GRID_H) for p in curva],
+                    label="Exclusiva exploradores", ls="--")
+        ax.legend()
         ax.fill_between(ticks, pcts, alpha=0.15, color="#1f77b4")
         ax.set_title("Cobertura Acumulada del Mapa 60x45 bajo Niebla de Guerra (Sesión 1)")
         ax.set_xlabel("Tick de Simulación")
-        ax.set_ylabel("Celdas Exploradas (%)")
+        ax.set_ylabel("Celdas observadas (%)")
         ax.set_ylim(0, 105)
         fig.tight_layout()
         fig.savefig(FIGURAS_DIR / "cobertura_mapa.png", dpi=180)
@@ -417,6 +437,7 @@ def correr_benchmark_completo() -> None:
             "fila_p": ref["fila_p"],
             "profiling": ref["profiling"],
             "cobertura_por_tick": ref["cobertura_por_tick"],
+            "coverage": ref["coverage"],
             "historial_consenso": ref["historial_consenso"],
             "transiciones_fsm": ref["transiciones_fsm"],
         },
