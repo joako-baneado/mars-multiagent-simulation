@@ -1,6 +1,6 @@
 # Planes de implementación — Mars Multiagent Simulation
 
-Estado: PR #1 a #4 fusionados; CNP de cuatro facciones implementado en revisión. Planes siguientes pendientes.
+Estado: PR #1 a #5 fusionados; memoria fresca y cobertura implementadas en revisión. Planes siguientes pendientes.
 
 Repositorio: https://github.com/joako-baneado/mars-multiagent-simulation
 
@@ -405,8 +405,8 @@ actualizar el registro antes de continuar.
 | P02 | Fusionado | fix/p02-ejecucion-contratos | [PR #2](https://github.com/joako-baneado/mars-multiagent-simulation/pull/2) |
 | P03 | Fusionado | fix/solicitudes-rescate-fiables | [PR #3](https://github.com/joako-baneado/mars-multiagent-simulation/pull/3) |
 | P04 | Fusionado | fix/reservas-tareas-distribuidas | [PR #4](https://github.com/joako-baneado/mars-multiagent-simulation/pull/4) |
-| P05 | Implementado; pendiente de revisión y merge | feature/subastas-cuatro-facciones | PR asociado a esta rama |
-| P06 | Pendiente | fix/memoria-cobertura-frescas | — |
+| P05 | Fusionado | feature/subastas-cuatro-facciones | [PR #5](https://github.com/joako-baneado/mars-multiagent-simulation/pull/5) |
+| P06 | Implementado; pendiente de revisión y merge | fix/memoria-cobertura-frescas | PR asociado a esta rama |
 | P07 | Pendiente | fix/roles-estados-obligatorios | — |
 | P08 | Pendiente | fix/utilidad-costos-energeticos | — |
 | P09 | Pendiente | feature/gobierno-colectivo-resiliente | — |

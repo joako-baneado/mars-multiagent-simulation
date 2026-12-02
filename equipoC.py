@@ -166,6 +166,15 @@ class MemoriaColmena:
     tipo: str
     estado_fsm: str
 
+    tick_frescura: int = 0
+    versiones_recurso: Dict[Any, Any] = field(default_factory=dict)
+    fuentes_recurso: Dict[Any, Any] = field(default_factory=dict)
+    alertas_recurso: Dict[Any, Any] = field(default_factory=dict)
+    hielo_visto: Dict[Any, Any] = field(default_factory=dict)
+    restos_vistos: Dict[Any, Any] = field(default_factory=dict)
+    observaciones_tormentas: List[Any] = field(default_factory=list)
+    historial_tormentas: List[Any] = field(default_factory=list)
+
     # Estado privado de auxilio y deduplicacion temporal.
     auxilio: Dict[str, Any] = field(default_factory=dict)
     tick_auxilio: int = 0
@@ -228,6 +237,240 @@ class MemoriaColmena:
     ultimo_tick_gov_envio: int = -999
     telemetria_gov_recibida: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     bajas_conocidas: Set[str] = field(default_factory=set)
+
+
+class _MemoriaFrescaMixin:
+    """Versiones y observaciones privadas; ningun dato espacial compartido."""
+
+    def _contenido_fresco(self, mem, contenido):
+        datos = dict(contenido)
+        tick = max(mem.tick_frescura, mem.tick_contrato)
+        if isinstance(datos.get("lote"), list):
+            datos["lote"] = [self._contenido_fresco(mem, it) for it in datos["lote"]]
+        if "pos" in datos and ("cantidad" in datos or "combustible" in datos
+                                or datos.get("status") == "depleted"):
+            clave = (("restos", datos["id"]) if "id" in datos
+                     else ("hielo", tuple(datos["pos"])))
+            cr = (mem.restos.get(clave[1]) if clave[0] == "restos"
+                  else mem.hielo.get(clave[1]))
+            datos.setdefault("tick_obs", cr.tick_obs if cr else tick)
+        if "tormentas" in datos:
+            datos["tormentas"] = [list(t) for t in mem.observaciones_tormentas[:3]]
+        return datos
+
+    def _fecha_recurso(self, contenido, pos=None):
+        if "lote" in contenido:
+            return next((it.get("tick_obs") for it in contenido["lote"]
+                         if tuple(it["pos"]) == pos), None)
+        return contenido.get("tick_obs")
+
+    def _invalidar_recurso(self, mem, clave):
+        tipo, objetivo = clave
+        if tipo == "hielo":
+            mem.hielo.pop(objetivo, None)
+            if mem.objetivo_hielo == objetivo:
+                mem.objetivo_hielo = None
+            if hasattr(mem, "ruta_lote"):
+                mem.ruta_lote = [p for p in mem.ruta_lote if p != objetivo]
+                mem.buffer_lote.pop(objetivo, None)
+        else:
+            mem.restos.pop(objetivo, None)
+            if mem.objetivo_restos and mem.objetivo_restos.get("id") == objetivo:
+                mem.objetivo_restos = None
+
+    def _observar_frescura(self, unidad, percepcion, mem):
+        tick = mem.tick_frescura = percepcion.tick
+        mem.hielo_visto = {(x, y): q for x, y, q in percepcion.hielo_visible if q > 0}
+        mem.restos_vistos = {r["id"]: r for r in percepcion.restos_visible}
+        radio = RADIO_VISION[unidad.tipo]
+        for tipo, creencias, vistas in (("hielo", mem.hielo, mem.hielo_visto),
+                                        ("restos", mem.restos, mem.restos_vistos)):
+            for objetivo, cr in list(creencias.items()):
+                if distancia_chebyshev(unidad.pos, cr.pos) <= radio and objetivo not in vistas:
+                    clave = (tipo, objetivo)
+                    mem.versiones_recurso[clave] = (tick, True, True)
+                    mem.alertas_recurso[clave] = {"pos": cr.pos, "tick_obs": tick,
+                        "status": "depleted", **({"id": objetivo} if tipo == "restos" else {})}
+                    self._invalidar_recurso(mem, clave)
+            for objetivo in vistas:
+                mem.versiones_recurso[(tipo, objetivo)] = (tick, False, True)
+        horizonte = max(TTL_HIELO, TTL_RESTOS) + 1
+        mem.versiones_recurso = {k: v for k, v in mem.versiones_recurso.items()
+                                if tick - v[0] <= horizonte}
+        mem.alertas_recurso = {k: v for k, v in mem.alertas_recurso.items()
+                              if tick - v["tick_obs"] <= 12
+                              and mem.versiones_recurso.get(k, (0, False))[1]}
+
+    def _dato_recurso_valido(self, unidad, percepcion, mem, dato):
+        try:
+            pos = dato["pos"]
+            if (not isinstance(pos, (tuple, list)) or len(pos) != 2
+                    or any(type(v) is not int for v in pos)
+                    or not all(0 <= pos[i] < self.grid_size[i] for i in (0, 1))):
+                return None
+            pos = tuple(pos)
+            restos = "id" in dato
+            objetivo = dato["id"] if restos else pos
+            if restos and (not isinstance(objetivo, str) or not 0 < len(objetivo) <= 96):
+                return None
+            clave = ("restos" if restos else "hielo", objetivo)
+            fecha = dato.get("tick_obs")
+            ttl = TTL_RESTOS if restos else TTL_HIELO
+            if type(fecha) is not int or not 0 <= percepcion.tick - fecha <= ttl:
+                return None
+            agotado = dato.get("status") == "depleted"
+            valor = dato.get("combustible" if restos else "cantidad")
+            if not agotado and (type(valor) is not int or
+                    (valor not in (10, 20) if restos else not 1 <= valor <= 5)):
+                return None
+            anterior = mem.versiones_recurso.get(clave)
+            # A igual fecha prevalece ausencia confirmada; observacion local manda.
+            if anterior and (fecha < anterior[0] or (fecha == anterior[0]
+                    and (anterior[2] or anterior[1] or not agotado))):
+                return None
+            if distancia_chebyshev(unidad.pos, pos) <= RADIO_VISION[unidad.tipo]:
+                visible = objetivo in (mem.restos_vistos if restos else mem.hielo_visto)
+                mem.versiones_recurso[clave] = (percepcion.tick, not visible, True)
+                return None  # La percepcion local ya se aplico, incluso si esta vacio.
+            return clave, pos, fecha, agotado
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def _recibir_recurso_fresco(self, unidad, percepcion, mem, emisor, contenido):
+        if not isinstance(emisor, str) or not emisor.startswith(self.letra + "_"):
+            return
+        if not isinstance(contenido, dict):
+            return
+        datos = contenido.get("lote", [contenido])
+        if not isinstance(datos, list):
+            return
+        for dato in datos[:4]:
+            if not isinstance(dato, dict):
+                continue
+            resultado = self._dato_recurso_valido(unidad, percepcion, mem, dato)
+            if not resultado:
+                continue
+            clave, pos, fecha, agotado = resultado
+            mem.versiones_recurso[clave] = (fecha, agotado, False)
+            mem.fuentes_recurso[clave] = (emisor, percepcion.tick)
+            if agotado:
+                self._invalidar_recurso(mem, clave)
+                continue
+            if clave[0] == "hielo":
+                kwargs = dict(pos=pos, cantidad=dato["cantidad"], tick_obs=fecha, origen="acl")
+                if hasattr(self, "_clasificar_anillo"):
+                    kwargs["anillo"] = self._clasificar_anillo(pos)
+                mem.hielo[pos] = CreenciaHielo(**kwargs)
+                if unidad.tipo == "rover" and unidad.carga < unidad.capacidad and mem.objetivo_hielo is None:
+                    mem.objetivo_hielo = pos
+            else:
+                mem.restos[clave[1]] = CreenciaRestos(id=clave[1], pos=pos,
+                    combustible=dato["combustible"], tick_obs=fecha,
+                    equipo_origen=dato.get("equipo", "?"))
+                if unidad.tipo == "rover" and unidad.carga == 0 and unidad.bateria < 78 and mem.objetivo_restos is None:
+                    mem.objetivo_restos = {"id": clave[1], "pos": pos}
+        self._recibir_tormentas_frescas(mem, contenido.get("tormentas", []), percepcion.tick)
+
+    def _tarea_con_observacion_vigente(self, unidad, percepcion, mem, contenido):
+        tarea = self._tarea_contrato(contenido)
+        if not tarea or tarea["tipo"] == "rescate":
+            return tarea is not None
+        for dato in contenido.get("lote", [contenido]):
+            clave = (("restos", dato["id"]) if tarea["tipo"] == "restos"
+                     else ("hielo", tuple(dato["pos"])))
+            fecha = dato.get("tick_obs")
+            ttl = TTL_RESTOS if tarea["tipo"] == "restos" else TTL_HIELO
+            if type(fecha) is not int or not 0 <= percepcion.tick - fecha <= ttl:
+                return False
+            anterior = mem.versiones_recurso.get(clave)
+            if anterior and anterior[1] and anterior[0] >= fecha:
+                return False
+        return True
+
+    def _avisar_y_acotar_memoria(self, unidad, percepcion, api, mem):
+        tick = percepcion.tick
+        if mem.alertas_recurso and mem.saldo_auxilio > UMBRAL_BATERIA_BAJA + 2:
+            clave, dato = next(iter(mem.alertas_recurso.items()))
+            fuente = mem.fuentes_recurso.get(clave)
+            destinos = ([fuente[0]] if fuente else []) + mem.contactos_reserva
+            enviados = False
+            for uid in list(dict.fromkeys(uid for uid in destinos if uid != unidad.id))[:2]:
+                enviados = self._enviar_acl(api, mem, uid, "INFORM", self._ontologia_recurso,
+                    f"agotado_{unidad.id}_{dato['tick_obs']}_{clave}", dato) or enviados
+            if enviados:
+                del mem.alertas_recurso[clave]
+        def limitar(nombre, maximo, fecha, ttl):
+            d = getattr(mem, nombre, None)
+            if not isinstance(d, dict):
+                return
+            viejos = [k for k, v in d.items() if tick - fecha(v) > ttl]
+            for k in viejos:
+                del d[k]
+            if len(d) > maximo:
+                for k in sorted(d, key=lambda k: fecha(d[k]))[:len(d) - maximo]:
+                    del d[k]
+        limitar("cooldowns", 2048, lambda v: v, 600)
+        limitar("dedup_reportes", 2048, lambda v: v, 180)
+        limitar("fuentes_recurso", 4096, lambda v: v[1], 180)
+        limitar("versiones_recurso", 4096, lambda v: v[0], max(TTL_HIELO, TTL_RESTOS) + 1)
+        limitar("alertas_recurso", 16, lambda v: v["tick_obs"], 12)
+        for nombre in ("contactos_rovers", "contactos_recargadores"):
+            limitar(nombre, 256, lambda v: v[3], 95)
+        limitar("contratos_cerrados", 2048, lambda v: v["tick"], 240)
+        limitar("rescates_cerrados", 1024, lambda v: v, 240)
+        limitar("reservas_cerradas", 4096, lambda v: v[1], 0)
+        if len(mem.restos) > 512:
+            for rid in sorted(mem.restos, key=lambda rid: mem.restos[rid].tick_obs)[:-512]:
+                self._invalidar_recurso(mem, ("restos", rid))
+
+    def _actualizar_tormentas_frescas(self, percepcion, mem):
+        tick = percepcion.tick
+        anteriores = [t for t in mem.observaciones_tormentas if tick - t[5] <= TTL_TORMENTA]
+        nuevas = []
+        usadas = set()
+        for x, y, radio in percepcion.tormentas_visible[:16]:
+            opciones = [(math.hypot(x - (t[0] + t[2] * (tick - t[5])),
+                                    y - (t[1] + t[3] * (tick - t[5]))), i)
+                        for i, t in enumerate(anteriores) if i not in usadas]
+            distancia, idx = min(opciones, default=(999, -1))
+            vx = vy = 0.0
+            if distancia <= 6.5:
+                usadas.add(idx)
+                t = anteriores[idx]
+                dt = max(1, tick - t[5])
+                vx, vy = clamp((x - t[0]) / dt, -1.5, 1.5), clamp((y - t[1]) / dt, -1.5, 1.5)
+            nuevas.append((x, y, vx, vy, radio, tick))
+        mem.historial_tormentas = ([t for t in mem.historial_tormentas
+                                    if tick - t[5] <= TTL_TORMENTA] + nuevas)[-64:]
+        nuevas += [t for i, t in enumerate(anteriores) if i not in usadas]
+        mem.observaciones_tormentas = nuevas[:16]
+        self._proyectar_tormentas(mem, tick)
+
+    def _proyectar_tormentas(self, mem, tick):
+        mem.tormentas = [TrazaTormenta(
+            fx=clamp(x + vx * min(6, tick - obs), 0, self.grid_size[0] - 1),
+            fy=clamp(y + vy * min(6, tick - obs), 0, self.grid_size[1] - 1),
+            vx=vx, vy=vy, radio=r, tick_obs=obs)
+            for x, y, vx, vy, r, obs in mem.observaciones_tormentas if tick - obs <= TTL_TORMENTA]
+
+    def _recibir_tormentas_frescas(self, mem, trazas, tick):
+        if not isinstance(trazas, list):
+            return
+        for t in trazas[:3]:
+            if (not isinstance(t, (list, tuple)) or len(t) != 6
+                    or any(type(v) not in (int, float) or not math.isfinite(v) for v in t)
+                    or type(t[5]) is not int or not 0 <= tick - t[5] <= TTL_TORMENTA
+                    or abs(t[2]) > 1.5 or abs(t[3]) > 1.5 or not 0 < t[4] <= 20):
+                continue
+            similares = [a for a in mem.observaciones_tormentas
+                         if math.hypot(t[0] - (a[0] + a[2] * (t[5] - a[5])),
+                                       t[1] - (a[1] + a[3] * (t[5] - a[5]))) <= 6.5]
+            if any(a[5] >= t[5] for a in similares):
+                continue
+            mem.observaciones_tormentas = [a for a in mem.observaciones_tormentas if a not in similares]
+            mem.observaciones_tormentas.append(tuple(t))
+            mem.observaciones_tormentas = mem.observaciones_tormentas[-16:]
+        self._proyectar_tormentas(mem, tick)
 
 
 class _ReservasMixin:
@@ -874,6 +1117,7 @@ class _ContratosMixin:
     """Ciclo CNP privado por unidad, autocontenido para la entrega individual."""
 
     def _contenido_contrato(self, mem, destino, performativa, ontologia, datos):
+        datos = self._contenido_fresco(mem, datos)
         if ontologia != self._ontologia_contrato:
             return datos
         datos = dict(datos)
@@ -1042,6 +1286,8 @@ class _ContratosMixin:
         if (clave in mem.contratos_cerrados or not pendiente or not tarea
                 or pendiente["hasta"] < percepcion.tick or tarea != pendiente["tarea"]):
             return
+        if not self._tarea_con_observacion_vigente(unidad, percepcion, mem, content):
+            return
         if mem.contrato_actual and mem.contrato_actual["clave"] == clave:
             return  # Duplicado: no renovar plazos, memoria ni consumo.
         ocupado = mem.contrato_actual is not None or (
@@ -1095,20 +1341,31 @@ class _ContratosMixin:
                     mem.hielo.pop(pos, None)
                     continue
                 kwargs = dict(pos=pos, cantidad=cantidad,
-                              tick_obs=percepcion.tick, origen="cnp")
+                              tick_obs=self._fecha_recurso(content, pos), origen="cnp")
                 if hasattr(self, "_clasificar_anillo"):
                     kwargs["anillo"] = self._clasificar_anillo(pos)
                 # Nunca reemplazar una observacion local del mismo turno.
-                if pos not in mem.hielo or mem.hielo[pos].tick_obs < percepcion.tick:
+                if pos not in mem.hielo or mem.hielo[pos].tick_obs < kwargs["tick_obs"]:
                     mem.hielo[pos] = CreenciaHielo(**kwargs)
+            for pos, _ in tarea["objetivos"]:
+                if pos in mem.hielo:
+                    previo = mem.versiones_recurso.get(("hielo", pos))
+                    if not previo or mem.hielo[pos].tick_obs > previo[0]:
+                        mem.versiones_recurso[("hielo", pos)] = (mem.hielo[pos].tick_obs, False, False)
             mem.objetivo_hielo = tarea["objetivos"][0][0]
             if hasattr(mem, "ruta_lote"):
                 mem.ruta_lote = [p for p, _ in tarea["objetivos"]]
         elif tarea["tipo"] == "restos":
-            mem.restos[tarea["id"]] = CreenciaRestos(
-                id=tarea["id"], pos=tarea["pos"], combustible=tarea["combustible"],
-                tick_obs=percepcion.tick, equipo_origen="?",
-            )
+            anterior = mem.restos.get(tarea["id"])
+            if anterior is None or anterior.tick_obs < self._fecha_recurso(content):
+                mem.restos[tarea["id"]] = CreenciaRestos(
+                    id=tarea["id"], pos=tarea["pos"], combustible=tarea["combustible"],
+                    tick_obs=self._fecha_recurso(content), equipo_origen="?",
+                )
+            previo = mem.versiones_recurso.get(("restos", tarea["id"]))
+            if not previo or mem.restos[tarea["id"]].tick_obs > previo[0]:
+                mem.versiones_recurso[("restos", tarea["id"])] = (
+                    mem.restos[tarea["id"]].tick_obs, False, False)
             mem.objetivo_restos = {"id": tarea["id"], "pos": tarea["pos"]}
         else:
             if not self._aceptar_mision_auxilio(
@@ -1194,12 +1451,13 @@ class _ContratosMixin:
         return accion
 
 
-class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
+class EquipoC(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
     """
     Facción COLMENA: limpieza en anillos concéntricos guiada por retorno
     marginal (ΔRatio), boletines FIPA-ACL por lotes, CNP por lotes y elección social Condorcet/Copeland ponderada por crisis.
     """
 
+    _ontologia_recurso = "ring-discovery"
     _ontologia_contrato = 'cnp-bundle'
     _ontologia_auxilio = 'rescue-triage'
     _campo_contrato = 'tipo_sub'
@@ -1342,6 +1600,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
     def _actualizar_percepcion_y_olvido(
         self, unidad: UnidadVista, percepcion: Percepcion, mem: MemoriaColmena
     ) -> None:
+        self._observar_frescura(unidad, percepcion, mem)
         tick = percepcion.tick
         rv = RADIO_VISION.get(unidad.tipo, 5)
         ux, uy = unidad.pos
@@ -1400,40 +1659,8 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
             if mem.objetivo_restos and mem.objetivo_restos.get("id") == rid:
                 mem.objetivo_restos = None
 
-        # Actualizar trazas de tormentas con estimación de velocidad (vx, vy)
-        prev_t = [t for t in mem.tormentas if tick - t.tick_obs <= TTL_TORMENTA]
-        nuevas_t: List[TrazaTormenta] = []
-        usadas: Set[int] = set()
-        for tx, ty, rad in percepcion.tormentas_visible:
-            mejor_i, mejor_d = -1, 6.5
-            for i, pt in enumerate(prev_t):
-                if i in usadas:
-                    continue
-                d = math.hypot(tx - pt.fx, ty - pt.fy)
-                if d < mejor_d:
-                    mejor_d, mejor_i = d, i
-            vx, vy = 0.0, 0.0
-            if mejor_i >= 0:
-                usadas.add(mejor_i)
-                pt = prev_t[mejor_i]
-                dt = max(1, tick - pt.tick_obs)
-                vx = clamp((tx - pt.fx) / dt, -1.5, 1.5)
-                vy = clamp((ty - pt.fy) / dt, -1.5, 1.5)
-            nuevas_t.append(TrazaTormenta(fx=tx, fy=ty, vx=vx, vy=vy, radio=rad, tick_obs=tick))
+        self._actualizar_tormentas_frescas(percepcion, mem)
 
-        for i, pt in enumerate(prev_t):
-            if i not in usadas and tick - pt.tick_obs <= 6:
-                nuevas_t.append(
-                    TrazaTormenta(
-                        fx=clamp(pt.fx + pt.vx, 0.0, self.grid_size[0] - 1.0),
-                        fy=clamp(pt.fy + pt.vy, 0.0, self.grid_size[1] - 1.0),
-                        vx=pt.vx,
-                        vy=pt.vy,
-                        radio=pt.radio,
-                        tick_obs=pt.tick_obs,
-                    )
-                )
-        mem.tormentas = nuevas_t
 
         for al in percepcion.aliados_visible:
             aid = al["id"]
@@ -1514,6 +1741,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
         conversation_id: str,
         content: Dict[str, Any],
     ) -> Dict[str, Any]:
+        content = self._contenido_fresco(mem, content)
         payload_content = dict(content)
         payload_content["_gov"] = {
             "politica": mem.politica_actual.value,
@@ -1632,78 +1860,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
                             pass
 
             elif ontology == "ring-discovery" and performative == "INFORM":
-                if "lote" in content:
-                    lote = content["lote"]
-                    ruta_nueva: List[Tuple[int, int]] = []
-                    for item in lote:
-                        pos = tuple(item["pos"])
-                        cant = int(item.get("cantidad", 1))
-                        mem.hielo[pos] = CreenciaHielo(
-                            pos=pos,
-                            cantidad=cant,
-                            tick_obs=tick,
-                            anillo=self._clasificar_anillo(pos),
-                            origen="acl",
-                        )
-                        mem.dedup_reportes[("hielo", pos)] = tick
-                        ruta_nueva.append(pos)
-                    if (
-                        unidad.tipo == "rover"
-                        and not mem.ruta_lote
-                        and mem.objetivo_hielo is None
-                        and unidad.carga < unidad.capacidad
-                        and ruta_nueva
-                    ):
-                        mem.ruta_lote = ruta_nueva
-                        mem.objetivo_hielo = ruta_nueva[0]
-                elif "pos" in content and "cantidad" in content:
-                    pos = tuple(content["pos"])
-                    cant = int(content["cantidad"])
-                    mem.hielo[pos] = CreenciaHielo(
-                        pos=pos,
-                        cantidad=cant,
-                        tick_obs=tick,
-                        anillo=self._clasificar_anillo(pos),
-                        origen="acl",
-                    )
-                    if (
-                        unidad.tipo == "rover"
-                        and mem.objetivo_hielo is None
-                        and unidad.carga < unidad.capacidad
-                    ):
-                        mem.objetivo_hielo = pos
-                elif "id" in content and "pos" in content:
-                    rid = content["id"]
-                    rpos = tuple(content["pos"])
-                    mem.restos[rid] = CreenciaRestos(
-                        id=rid,
-                        pos=rpos,
-                        combustible=int(content.get("combustible", 10)),
-                        tick_obs=tick,
-                        equipo_origen=content.get("equipo", self.letra),
-                    )
-                    if content.get("equipo") == self.letra:
-                        mem.bajas_conocidas.add(rid)
-                    if (
-                        unidad.tipo == "rover"
-                        and mem.objetivo_restos is None
-                        and unidad.bateria < 78.0
-                        and unidad.carga == 0
-                    ):
-                        mem.objetivo_restos = {"id": rid, "pos": rpos}
-
-                for tr in content.get("tormentas", []):
-                    if len(tr) >= 5:
-                        mem.tormentas.append(
-                            TrazaTormenta(
-                                fx=float(tr[0]),
-                                fy=float(tr[1]),
-                                vx=float(tr[2]),
-                                vy=float(tr[3]),
-                                radio=float(tr[4]),
-                                tick_obs=tick,
-                            )
-                        )
+                self._recibir_recurso_fresco(unidad, percepcion, mem, emisor, content)
 
             elif ontology == self._ontologia_auxilio:
                 self._recibir_auxilio(
@@ -1837,6 +1994,8 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
             return
         if performative == "CFP":
             tarea = self._tarea_contrato(content)
+            if not self._tarea_con_observacion_vigente(unidad, percepcion, mem, content):
+                return
             if (not tarea or clave in mem.contratos_cerrados
                     or clave in mem.propuestas_contrato or mem.contrato_actual
                     or len(mem.propuestas_contrato) >= 8
@@ -1923,6 +2082,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
         tick = percepcion.tick
         if not self._subasta_reservable(mem, (("hielo", tuple(it["pos"])) for it in lote)):
             return False
+        lote = [self._contenido_fresco(mem, it) for it in lote]
         lote_libre = [
             it
             for it in lote
@@ -2055,6 +2215,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
 
     def _iniciar_subasta_cnp_restos(self, unidad, percepcion, api, mem, datos):
         tick = percepcion.tick
+        datos = self._contenido_fresco(mem, datos)
         clave = ("restos", datos["id"])
         if (self.disable_cnp or unidad.bateria <= 18 or len(mem.subastas_activas) >= 2
                 or not self._subasta_reservable(mem, (clave,))):
@@ -2493,8 +2654,8 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
             )
             semilla_pos, (semilla_cant, semilla_t) = ordenadas[0]
             cluster = [
-                {"pos": p, "cantidad": c}
-                for p, (c, _) in ordenadas
+                {"pos": p, "cantidad": c, "tick_obs": t0}
+                for p, (c, t0) in ordenadas
                 if distancia_chebyshev(semilla_pos, p) <= 10
             ][:4]
             total_lote = sum(it["cantidad"] for it in cluster)
@@ -2849,6 +3010,7 @@ class EquipoC(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
             self._preparar_reservas(unidad, percepcion, api, mem)
             self._preparar_contratos(unidad, percepcion, api, mem)
             self._procesar_mensajes_acl(unidad, percepcion, api, mem)
+            self._avisar_y_acotar_memoria(unidad, percepcion, api, mem)
 
             if mem.subastas_activas:
                 self._adjudicar_subastas_cnp(unidad, percepcion, api, mem)
