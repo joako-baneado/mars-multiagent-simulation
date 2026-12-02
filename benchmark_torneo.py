@@ -10,6 +10,8 @@ NO modifica `simulador.py` ni `equipo_base.py` (verifica SHA-256 al inicio y al 
 
 from __future__ import annotations
 
+from verification.coverage import CoverageObserver
+
 import argparse
 import concurrent.futures
 import contextlib
@@ -175,12 +177,16 @@ def ejecutar_partida_4way(
     with contextlib.redirect_stdout(io.StringIO()):
         sim = Simulador400() if usar_400 else SimuladorMarte()
 
+    cobertura = CoverageObserver((GRID_W, GRID_H))
     equipos = _instanciar_equipos_rotados(rotacion)
     for letra, eq in equipos.items():
         sim.equipos[letra] = eq
+        cobertura.wrap(eq)
 
     while not sim.simulacion_terminada and sim.tick_count < max_ticks:
         sim.actualizar(TICK_DT)
+        cobertura.sample(sim.tick_count)
+    cobertura.sample(sim.tick_count, force=True)
 
     ranking = sim.obtener_ranking()
     por_nombre: Dict[str, Dict[str, Any]] = {}
@@ -199,6 +205,7 @@ def ejecutar_partida_4way(
             "activas": activas,
             "muertas": total_u - activas,
             "profiling": prof,
+            "coverage": cobertura.result(letra, sim.tick_count),
             "compartidos_vacios": (
                 len(eq.hielo_conocido) == 0
                 and len(eq.restos_conocidos) == 0
