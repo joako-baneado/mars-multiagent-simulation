@@ -132,6 +132,10 @@ restos y rescates mediante CFP, PROPOSE, ACCEPT y REJECT. C usa costos heurísti
 sin pagos ni garantía de veracidad. La matriz de pruebas comprueba ganador,
 rechazo efectivo, acciones del motor y recuperación ante fallos.
 
+[La memoria fresca y cobertura](docs/MEMORIA_COBERTURA.md) conservan las fechas
+de observación, invalidan recursos agotados y miden cobertura, exclusividad de
+exploradores, redundancia y frescura desde los benchmarks, fuera de las decisiones.
+
 ### 1. Requisitos e instalación
 
 ```bash
