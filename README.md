@@ -102,6 +102,20 @@ flowchart LR
 
 ## Instalación y Uso
 
+### Verificación automatizada (P01)
+
+```bash
+python -m verification.integrity
+python -m unittest discover -s tests -t . -v
+python -m verification.audit_scenarios
+```
+
+La suite comprueba las plantillas contra hashes de referencia, el costo real de
+mensajería y la integración aislada de A/B/C/D. Los diagnósticos conservan fallos
+pendientes de la auditoría: **pasar la suite base no acredita toda la rúbrica**.
+Consulta [el alcance y los comandos](docs/VERIFICACION.md) y los
+[14 planes de corrección](docs/PLANES_IMPLEMENTACION.md).
+
 ### 1. Requisitos e instalación
 
 ```bash
