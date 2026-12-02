@@ -11,12 +11,12 @@ Concepto Core — Enjambre Fantasma Rival-Aware + Surfing de Estela de Tormenta:
      con decaimiento exponencial y rastrea rivales en estado crítico
      (`bateria <= 32%` o `esperando_recarga`). Sus exploradores se dividen en
      Ala Cuadrante & Flancos (60%) y Ala Estela / Storm-Shadowers (40%).
-  2. Utilidad Anti-Carrera, Transferencia de Carroña y Hook Exclusivo EquipoD:
+  2. Utilidad Anti-Carrera, Transferencia de Carroña y Selección Previa:
      Evalúa cada veta con Race Check contra `percepcion.rivales_visible` para
      evitar carreras perdidas; sostiene a rovers cargados transfiriendo carroña
-     en campo; y utiliza el hook nativo de `simulador.py` para `EquipoD`
-     (cancelar consumo cuando `rivales_visible` revela mejor oportunidad o
-     congestión, usando `paso_alejarse` de `equipo_base.py`).
+     en campo; selecciona vetas ganables o evita consumo disputado antes
+     de iniciarlo, bajo cualquier letra. No usa interrupciones tácticas
+     del consumo exclusivas del motor.
   3. Comunicación Estructurada FIPA-ACL Táctica:
      Performativas FIPA-ACL sobre 4 ontologías con filtros de presión rival
      (evita gastar -1% reportando vetas rodeadas por rivales) y cooldowns.
@@ -41,7 +41,7 @@ from __future__ import annotations
 import heapq
 import math
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -88,21 +88,32 @@ DECAY_PRESION = 0.03
 class EstadoRover(str, Enum):
     OCIOSO = "OCIOSO"
     EXPLORANDO = "EXPLORANDO"
+    YENDO_HIELO = "YENDO_HIELO"
     RECOLECTANDO = "RECOLECTANDO"
+    YENDO_RESTOS = "YENDO_RESTOS"
+    EVADIENDO = "EVADIENDO"
     RETORNANDO = "RETORNANDO"
+    DEPOSITANDO = "DEPOSITANDO"
     CONSUMIENDO_CARRONA = "CONSUMIENDO_CARRONA"
     ESPERANDO_RECARGA = "ESPERANDO_RECARGA"
+    ESPERA_FINAL = "ESPERA_FINAL"
 
 
 class EstadoExplorador(str, Enum):
     PATRULLANDO = "PATRULLANDO"
     RETORNANDO_BASE = "RETORNANDO_BASE"
+    RECARGANDO_BASE = "RECARGANDO_BASE"
+    ESPERA_FINAL = "ESPERA_FINAL"
 
 
 class EstadoRecargador(str, Enum):
     EN_ESPERA = "EN_ESPERA"
     EN_RESCATE = "EN_RESCATE"
+    REUBICANDO_BASE = "REUBICANDO_BASE"
     RETORNANDO_BASE = "RETORNANDO_BASE"
+    RECARGANDO_BASE = "RECARGANDO_BASE"
+    ESPERA_FINAL = "ESPERA_FINAL"
+
 
 
 class PoliticaTactica(str, Enum):
@@ -166,6 +177,13 @@ class MemoriaCuervo:
     tipo: str
     estado_fsm: str
 
+    evasion_rol: bool = False
+    retornando_rol: bool = False
+    fase_final_rol: bool = False
+    consumiendo_rol: bool = False
+    umbral_retorno_rol: float = 25.0
+    puntos_busqueda: List[Tuple[int, int]] = field(default_factory=list)
+    indice_busqueda: int = 0
     tick_frescura: int = 0
     versiones_recurso: Dict[Any, Any] = field(default_factory=dict)
     fuentes_recurso: Dict[Any, Any] = field(default_factory=dict)
@@ -236,6 +254,167 @@ class MemoriaCuervo:
     ultimo_tick_gov_envio: int = -999
     telemetria_gov_recibida: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     bajas_conocidas: Set[str] = field(default_factory=set)
+
+
+class _RolesMixin:
+    """Prioridades de rol y estados correspondientes a la accion emitida."""
+
+    def _preparar_roles(self, unidad, percepcion, mem):
+        mem.evasion_rol = False
+        mem.fase_final_rol = percepcion.fase_final
+        mem.consumiendo_rol = unidad.estado == "consumiendo"
+        distancia = max(0, distancia_chebyshev(unidad.pos, percepcion.base_pos) - 2)
+        mem.umbral_retorno_rol = UMBRAL_BATERIA_BAJA + distancia + 2
+        if unidad.tipo != "rover":
+            mem.retornando_rol = mem.retornando_rol or mem.estado_fsm in ("RETORNANDO_BASE", "RECARGANDO_BASE")
+            if percepcion.base_aliada_cerca and unidad.bateria >= 100 and (
+                    unidad.tipo != "dron_recarga" or unidad.carga_recarga > 0):
+                mem.retornando_rol = False
+            if (unidad.bateria <= mem.umbral_retorno_rol or percepcion.fase_final
+                    or (unidad.tipo == "dron_recarga" and unidad.carga_recarga <= 0)):
+                mem.retornando_rol = True
+
+    def _puede_comunicar_rol(self, mem, ontologia, contenido):
+        terminal = (contenido.get("tipo") == "resultado_contrato"
+                    or (ontologia == "task-reservations" and contenido.get("evento") == "liberar"))
+        if terminal:
+            return mem.saldo_auxilio > 1.5
+        if self._es_mensaje_auxilio(ontologia, contenido) and mem.tipo == "rover":
+            return mem.saldo_auxilio > 1.5
+        if mem.fase_final_rol or mem.consumiendo_rol or mem.retornando_rol:
+            return False
+        limite = (mem.umbral_retorno_rol if mem.tipo != "rover" else UMBRAL_BATERIA_BAJA)
+        return mem.saldo_auxilio > limite + .5
+
+    def _vista_saldo_rol(self, unidad, mem):
+        return replace(unidad, bateria=min(unidad.bateria, mem.saldo_auxilio))
+
+    def _prioridad_rol(self, unidad, percepcion, api, mem):
+        if unidad.tipo == "rover":
+            if unidad.bateria <= UMBRAL_BATERIA_BAJA or unidad.estado == "esperando_recarga":
+                return None  # El protocolo obligatorio de auxilio tiene prioridad.
+            if unidad.estado == "consumiendo":
+                return ("esperar",)
+            if percepcion.fase_final or unidad.carga >= unidad.capacidad:
+                if unidad.carga >= unidad.capacidad and mem.contrato_actual:
+                    if mem.contrato_actual["tarea"]["tipo"] == "hielo":
+                        self._accion_contrato(unidad, percepcion, api, mem)
+                    else:
+                        self._cerrar_contrato(unidad, api, mem, "fallido", "retorno_carga")
+                mem.intencion_tarea = None
+                if unidad.carga:
+                    if percepcion.base_aliada_cerca:
+                        return ("depositar",)
+                    return ("mover", *self._paso_seguro(unidad.pos,
+                        self._punto_perimetro_base(unidad.pos, percepcion.base_pos), mem, percepcion.tick))
+                evasion = self._evadir_tormenta_estatico(unidad.pos, mem, percepcion.tick)
+                return ("mover", *evasion) if evasion else ("esperar",)
+            return None
+        if unidad.bateria <= mem.umbral_retorno_rol:
+            mem.retornando_rol = True
+        if not mem.retornando_rol:
+            return None
+        contrato = mem.contrato_actual
+        if (contrato and contrato["tarea"]["tipo"] == "rescate"
+                and contrato["ultima_accion"] and contrato["ultima_accion"][0] == "recargar_aliado"
+                and unidad.carga_recarga == 0):
+            self._cerrar_contrato(unidad, api, mem, "completado", "recarga_realizada")
+        elif contrato:
+            self._cerrar_contrato(unidad, api, mem, "fallido", "retorno_seguro")
+        if mem.rescate_actual:
+            self._terminar_mision_auxilio(unidad, api, mem, "retorno_seguro")
+        if percepcion.base_aliada_cerca:
+            if unidad.bateria < 100 or (unidad.tipo == "dron_recarga" and unidad.carga_recarga <= 0):
+                return ("recargar_en_base",)
+            return ("esperar",)
+        return ("mover", *self._paso_seguro(unidad.pos,
+            self._punto_perimetro_base(unidad.pos, percepcion.base_pos), mem, percepcion.tick))
+
+    def _buscar_sin_objetivo(self, unidad, percepcion, mem):
+        mem.objetivo_hielo = None
+        mem.objetivo_restos = None
+        mem.intencion_tarea = None
+        if not mem.puntos_busqueda:
+            w, h = self.grid_size
+            puntos = [(int(w * (2 * x + 1) / 8), int(h * (2 * y + 1) / 8))
+                      for y in range(4) for x in range(4)]
+            offset = sum(ord(c) for c in unidad.id) % len(puntos)
+            mem.puntos_busqueda = puntos[offset:] + puntos[:offset]
+        for _ in range(len(mem.puntos_busqueda)):
+            destino = mem.puntos_busqueda[mem.indice_busqueda]
+            if distancia_chebyshev(unidad.pos, destino) > 1:
+                paso = self._paso_seguro(unidad.pos, destino, mem, percepcion.tick)
+                if paso != (0, 0):
+                    return ("mover", *paso)
+            mem.indice_busqueda = (mem.indice_busqueda + 1) % len(mem.puntos_busqueda)
+        return ("esperar",)
+
+    def _transicionar_fsm(self, mem, estado):
+        valor = estado.value if isinstance(estado, Enum) else estado
+        if mem.estado_fsm != valor:
+            clave = f"{mem.tipo}:{mem.estado_fsm}->{valor}"
+            self.transiciones_fsm[clave] = self.transiciones_fsm.get(clave, 0) + 1
+            mem.estado_fsm = valor
+
+    def _estado_de_accion(self, unidad, percepcion, mem, accion):
+        tipo = accion[0]
+        if unidad.tipo == "rover":
+            if tipo == "solicitar_recarga" or unidad.estado == "esperando_recarga":
+                return EstadoRover.ESPERANDO_RECARGA
+            if tipo == "consumir_restos" or (unidad.estado == "consumiendo" and tipo == "esperar"):
+                return EstadoRover.CONSUMIENDO_CARRONA
+            if tipo == "depositar":
+                return EstadoRover.DEPOSITANDO
+            if tipo == "extraer":
+                return EstadoRover.RECOLECTANDO
+            if tipo == "mover":
+                if mem.evasion_rol or (percepcion.fase_final and not unidad.carga):
+                    return EstadoRover.EVADIENDO
+                if percepcion.fase_final and unidad.carga:
+                    return EstadoRover.RETORNANDO
+                tarea = mem.contrato_actual["tarea"]["tipo"] if mem.contrato_actual else (
+                    mem.intencion_tarea[0][0] if mem.intencion_tarea else None)
+                if tarea == "restos":
+                    return EstadoRover.YENDO_RESTOS
+                if tarea == "hielo":
+                    return EstadoRover.YENDO_HIELO
+                return EstadoRover.RETORNANDO if unidad.carga else EstadoRover.EXPLORANDO
+            return EstadoRover.ESPERA_FINAL if percepcion.fase_final else EstadoRover.OCIOSO
+        estados = EstadoExplorador if unidad.tipo == "dron_explorador" else EstadoRecargador
+        if tipo == "recargar_en_base":
+            return estados.RECARGANDO_BASE
+        if mem.retornando_rol:
+            return estados.RETORNANDO_BASE if tipo == "mover" else estados.ESPERA_FINAL
+        if unidad.tipo == "dron_recarga" and not mem.rescate_actual and not percepcion.base_aliada_cerca:
+            return EstadoRecargador.REUBICANDO_BASE
+        if unidad.tipo == "dron_recarga":
+            return EstadoRecargador.EN_RESCATE if mem.rescate_actual else EstadoRecargador.EN_ESPERA
+        return EstadoExplorador.PATRULLANDO
+
+    def _accion_reservada(self, unidad, percepcion, api, mem, accion):
+        # Reevaluar el saldo despues de coordinar; UnidadVista es una instantanea.
+        efectiva = self._vista_saldo_rol(unidad, mem)
+        if efectiva.tipo == "rover" and efectiva.bateria <= UMBRAL_BATERIA_BAJA:
+            if mem.contrato_actual:
+                self._cerrar_contrato(efectiva, api, mem, "fallido", "bateria_tras_comunicar")
+            self._solicitar_auxilio(efectiva, percepcion, api, mem)
+            accion = ("esperar",) if unidad.estado == "esperando_recarga" else ("solicitar_recarga",)
+            mem.intencion_tarea = None
+        if accion[0] == "consumir_restos" and hasattr(self, "_tactica_antes_consumir"):
+            alternativa = self._tactica_antes_consumir(efectiva, percepcion, mem)
+            if alternativa:
+                if mem.contrato_actual:
+                    self._cerrar_contrato(efectiva, api, mem, "fallido", "consumo_inseguro")
+                accion = alternativa
+        accion = self._reservar_accion(unidad, percepcion, api, mem, accion)
+        if (unidad.tipo == "rover" and not percepcion.fase_final and unidad.estado == "activo"
+                and mem.saldo_auxilio > UMBRAL_BATERIA_BAJA and not mem.contrato_actual
+                and (accion == ("esperar",) or accion == ("mover", 0, 0))):
+            accion = self._buscar_sin_objetivo(unidad, percepcion, mem)
+        if unidad.tipo == "rover" and mem.saldo_auxilio <= UMBRAL_BATERIA_BAJA:
+            accion = ("esperar",) if unidad.estado == "esperando_recarga" else ("solicitar_recarga",)
+        self._transicionar_fsm(mem, self._estado_de_accion(unidad, percepcion, mem, accion))
+        return accion
 
 
 class _MemoriaFrescaMixin:
@@ -685,7 +864,7 @@ class _ReservasMixin:
             for clave in reserva["claves"]
         )
 
-    def _accion_reservada(self, unidad, percepcion, api, mem, accion):
+    def _reservar_accion(self, unidad, percepcion, api, mem, accion):
         """Revalidacion final: cubre extraccion/consumo que saltan la seleccion."""
         intencion = mem.intencion_tarea
         contrato = getattr(mem, "contrato_actual", None)
@@ -794,6 +973,8 @@ class _RescatesMixin:
                 or contenido.get("tipo_sub") == "rescate")
 
     def _permite_envio_auxilio(self, mem, ontologia, contenido):
+        if not self._puede_comunicar_rol(mem, ontologia, contenido):
+            return False
         if not self._es_mensaje_auxilio(ontologia, contenido):
             return True
         if mem.saldo_auxilio <= 1.5:
@@ -1197,6 +1378,20 @@ class _ContratosMixin:
         mem.adjudicaciones_contrato = {
             k: v for k, v in mem.adjudicaciones_contrato.items() if v["hasta"] >= tick
         }
+        contrato = mem.contrato_actual
+        if contrato and contrato["ultima_accion"]:
+            tipo = contrato["tarea"]["tipo"]
+            incremento = max(0, unidad.carga - contrato["carga_anterior"])
+            terminado = (
+                tipo == "hielo" and contrato["recogido"] + incremento >= contrato["cuota"]
+                or tipo == "rescate" and contrato["ultima_accion"][0] == "recargar_aliado"
+                    and unidad.carga_recarga == 0
+                or tipo == "restos" and contrato["ultima_accion"][0] == "consumir_restos"
+                    and unidad.estado != "consumiendo" and unidad.bateria > contrato["bateria_anterior"])
+            if terminado:
+                if tipo == "hielo":
+                    contrato["recogido"] += incremento
+                self._cerrar_contrato(unidad, api, mem, "completado", "efecto_confirmado")
         if mem.contrato_actual:
             if percepcion.fase_final or unidad.bateria <= UMBRAL_BATERIA_BAJA:
                 self._cerrar_contrato(unidad, api, mem, "fallido", "seguridad")
@@ -1292,7 +1487,7 @@ class _ContratosMixin:
         ocupado = mem.contrato_actual is not None or (
             tarea["tipo"] == "rescate" and mem.rescate_actual is not None
         )
-        inseguro = (percepcion.fase_final or unidad.bateria <= UMBRAL_BATERIA_BAJA
+        inseguro = (mem.retornando_rol or percepcion.fase_final or unidad.bateria <= UMBRAL_BATERIA_BAJA
                     or unidad.estado in ("esperando_recarga", "consumiendo")
                     or (tarea["tipo"] == "hielo" and unidad.carga >= unidad.capacidad))
         if ocupado or inseguro:
@@ -1402,7 +1597,7 @@ class _ContratosMixin:
                 return None
             pos = min(candidatos, key=lambda p: distancia_chebyshev(unidad.pos, p))
             mem.objetivo_hielo = pos
-            self._transicionar_fsm(mem, EstadoRover.RECOLECTANDO)
+            self._proponer_estado(mem, EstadoRover.RECOLECTANDO)
             accion = ("extraer",) if unidad.pos == pos else None
         elif tarea["tipo"] == "restos":
             if unidad.estado == "consumiendo":
@@ -1420,7 +1615,7 @@ class _ContratosMixin:
                     r["id"] == tarea["id"] for r in percepcion.restos_visible)):
                 self._cerrar_contrato(unidad, api, mem, "fallido", "restos_agotados")
                 return None
-            self._transicionar_fsm(mem, EstadoRover.CONSUMIENDO_CARRONA)
+            self._proponer_estado(mem, EstadoRover.CONSUMIENDO_CARRONA)
             accion = (("consumir_restos", tarea["id"], "propia")
                       if distancia_chebyshev(unidad.pos, pos) <= 1 else None)
         else:
@@ -1450,10 +1645,10 @@ class _ContratosMixin:
         return accion
 
 
-class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
+class EquipoD(_RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
     """
     Facción CUERVO: enjambre fantasma rival-aware con surfing de estela de
-    tormenta, uso del hook exclusivo de EquipoD, doble mercado CNP y votación
+    tormenta, selección táctica previa al consumo, doble mercado CNP y votación
     por aprobación con desempate Copeland.
     """
 
@@ -1503,11 +1698,8 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
             "reject_enviados": 0,
             "duplicados_evitados": 0,
         }
-        self.stats_hook_d: Dict[str, int] = {
-            "evaluaciones_con_rivales": 0,
-            "interrupciones_veta": 0,
-            "interrupciones_evasion": 0,
-            "consumos_mantenidos": 0,
+        self.stats_tactica: Dict[str, int] = {
+            "vetas_priorizadas": 0, "consumos_evitados": 0,
         }
         self.transiciones_fsm: Dict[str, int] = {}
         self.historial_votaciones: List[Dict[str, Any]] = []
@@ -1539,11 +1731,8 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
             "reject_enviados": 0,
             "duplicados_evitados": 0,
         }
-        self.stats_hook_d = {
-            "evaluaciones_con_rivales": 0,
-            "interrupciones_veta": 0,
-            "interrupciones_evasion": 0,
-            "consumos_mantenidos": 0,
+        self.stats_tactica = {
+            "vetas_priorizadas": 0, "consumos_evitados": 0,
         }
         self.transiciones_fsm.clear()
         self.historial_votaciones.clear()
@@ -1593,12 +1782,8 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
                 lista.sort(key=self._extraer_indice_uid)
         return self._agentes[unidad.id]
 
-    def _transicionar_fsm(self, mem: MemoriaCuervo, nuevo_estado: Enum) -> None:
-        val = nuevo_estado.value
-        if mem.estado_fsm != val:
-            clave = f"{mem.tipo}:{mem.estado_fsm}->{val}"
-            self.transiciones_fsm[clave] = self.transiciones_fsm.get(clave, 0) + 1
-            mem.estado_fsm = val
+    def _proponer_estado(self, mem, nuevo_estado):
+        pass  # El estado se confirma una vez, con la accion final.
 
     # -------------------------------------------------------------------------
     # Sesión 1: Percepción rival-aware, olvido y exploración en dos alas
@@ -1831,6 +2016,8 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
         asunto_legado: str,
         pos_ref: Optional[Tuple[int, int]] = None,
     ) -> int:
+        if not self._permite_envio_auxilio(mem, ontology, content):
+            return 0
         datos = self._empaquetar_acl(mem, performative, ontology, conv_id, content)
         enviados = 0
         if helper_name == "recargador":
@@ -1838,6 +2025,7 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
         elif helper_name == "rover":
             enviados = 1 if api.enviar_a_rover_ocioso_cercano(asunto_legado, datos, pos_ref=pos_ref) else 0
         if enviados > 0:
+            mem.saldo_auxilio = max(0.0, mem.saldo_auxilio - .5 * enviados)
             self._registrar_envio(performative, ontology, enviados)
         return enviados
 
@@ -2524,58 +2712,28 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
                     mejor_paso = (dx, dy)
         return mejor_paso
 
-    def _evaluar_hook_consumiendo(
-        self, unidad: UnidadVista, percepcion: Percepcion, mem: MemoriaCuervo
-    ) -> Tuple[Any, ...]:
-        """
-        Hook exclusivo de `EquipoD` en `simulador.py`: cuando `estado == 'consumiendo'`
-        y existen `rivales_visible`, decide entre completar el consumo o interrumpirlo
-        con un movimiento no nulo hacia veta ganable / evasión con `paso_alejarse`.
-        """
-        self._transicionar_fsm(mem, EstadoRover.CONSUMIENDO_CARRONA)
+    def _tactica_antes_consumir(self, unidad, percepcion, mem):
         if not percepcion.rivales_visible:
-            return ("esperar",)
-
-        self.stats_hook_d["evaluaciones_con_rivales"] += 1
-        if unidad.bateria < 50.0 or mem.consumo_es_transferencia:
-            self.stats_hook_d["consumos_mantenidos"] += 1
-            return ("esperar",)
-
-        if unidad.bateria >= 55.0:
-            # 1. ¿Hay una veta rica cercana (>=3 u., dist <= 3) que podemos ganar antes que los rivales?
-            if unidad.carga < unidad.capacidad and percepcion.hielo_visible:
-                for hx, hy, cant in percepcion.hielo_visible:
-                    if cant >= 3 and distancia_chebyshev(unidad.pos, (hx, hy)) <= 3:
-                        p_cap = self._prob_captura_sin_disputa((hx, hy), cant, unidad.pos, percepcion)
-                        if p_cap >= 0.75:
-                            dx, dy = self._paso_seguro(unidad.pos, (hx, hy), mem, percepcion.tick)
-                            if (dx, dy) != (0, 0):
-                                self.stats_hook_d["interrupciones_veta"] += 1
-                                return ("mover", dx, dy)
-
-            # 2. Congestión rival muy cercana con carga en juego o riesgo de tormenta
-            riv_cerca = [
-                tuple(r["pos"])
-                for r in percepcion.rivales_visible
-                if r.get("tipo") == "rover"
-                and r.get("estado") == "activo"
-                and distancia_chebyshev(unidad.pos, tuple(r["pos"])) <= 3
-            ]
-            if (len(riv_cerca) >= 2 and unidad.carga >= 2) or (unidad.en_tormenta and riv_cerca):
-                amenazas = [tuple(r["pos"]) for r in percepcion.rivales_visible]
-                dx, dy = paso_alejarse(
-                    unidad.pos,
-                    amenazas,
-                    percepcion.tormentas_visible,
-                    percepcion.grid_size,
-                    preferencia_destino=percepcion.base_pos,
-                )
-                if (dx, dy) != (0, 0):
-                    self.stats_hook_d["interrupciones_evasion"] += 1
-                    return ("mover", dx, dy)
-
-        self.stats_hook_d["consumos_mantenidos"] += 1
-        return ("esperar",)
+            return None
+        for hx, hy, cantidad in percepcion.hielo_visible:
+            pos = (hx, hy)
+            if (cantidad >= 3 and unidad.carga < unidad.capacidad
+                    and distancia_chebyshev(unidad.pos, pos) <= 3
+                    and self._prob_captura_sin_disputa(pos, cantidad, unidad.pos, percepcion) >= .75
+                    and self._puede_reservar(unidad, percepcion, mem, ("hielo", pos), pos)):
+                paso = self._paso_seguro(unidad.pos, pos, mem, percepcion.tick)
+                if paso != (0, 0):
+                    mem.objetivo_hielo = pos
+                    mem.intencion_tarea = (("hielo", pos), pos)
+                    self.stats_tactica["vetas_priorizadas"] += 1
+                    return ("mover", *paso)
+        mem.evasion_rol = True
+        self.stats_tactica["consumos_evitados"] += 1
+        mem.intencion_tarea = None
+        return ("mover", *paso_alejarse(unidad.pos,
+            [tuple(r["pos"]) for r in percepcion.rivales_visible],
+            percepcion.tormentas_visible, percepcion.grid_size,
+            preferencia_destino=percepcion.base_pos))
 
     # -------------------------------------------------------------------------
     # Mecánicas obligatorias y lógica diferenciada por rol
@@ -2587,7 +2745,7 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
 
         if unidad.tipo == "rover":
             if unidad.estado == "esperando_recarga" or unidad.bateria <= UMBRAL_BATERIA_BAJA:
-                self._transicionar_fsm(mem, EstadoRover.ESPERANDO_RECARGA)
+                self._proponer_estado(mem, EstadoRover.ESPERANDO_RECARGA)
                 self._solicitar_auxilio(unidad, percepcion, api, mem)
                 if unidad.estado != "esperando_recarga":
                     return ("solicitar_recarga",)
@@ -2596,9 +2754,9 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
 
         if unidad.bateria <= UMBRAL_BATERIA_BAJA:
             if unidad.tipo == "dron_explorador":
-                self._transicionar_fsm(mem, EstadoExplorador.RETORNANDO_BASE)
+                self._proponer_estado(mem, EstadoExplorador.RETORNANDO_BASE)
             else:
-                self._transicionar_fsm(mem, EstadoRecargador.RETORNANDO_BASE)
+                self._proponer_estado(mem, EstadoRecargador.RETORNANDO_BASE)
 
             if percepcion.base_aliada_cerca:
                 return ("recargar_en_base",)
@@ -2709,7 +2867,7 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
             or (unidad.carga == 0 and mem.politica_actual == PoliticaTactica.COSECHA_ESTELA_CARRONA)
         )
         if quiere_consumir and distancia_chebyshev(unidad.pos, rpos) <= 1:
-            self._transicionar_fsm(mem, EstadoRover.CONSUMIENDO_CARRONA)
+            self._proponer_estado(mem, EstadoRover.CONSUMIENDO_CARRONA)
             if aliado_critico is not None and (
                 unidad.bateria >= 65.0 or aliado_critico["estado"] == "esperando_recarga"
             ):
@@ -2724,11 +2882,11 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
         self, unidad: UnidadVista, percepcion: Percepcion, mem: MemoriaCuervo
     ) -> Tuple[Any, ...]:
         tick = percepcion.tick
-        if percepcion.fase_final or mem.politica_actual == PoliticaTactica.REPLIEGUE_FINAL:
+        if percepcion.fase_final:
             ev = self._evadir_tormenta_estatico(unidad.pos, mem, tick)
             if ev is not None:
                 return ("mover", ev[0], ev[1])
-            self._transicionar_fsm(mem, EstadoExplorador.RETORNANDO_BASE)
+            self._proponer_estado(mem, EstadoExplorador.RETORNANDO_BASE)
             return ("esperar",)
 
         if mem.waypoints is None:
@@ -2738,19 +2896,7 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
         es_ala_estela = (idx % 5) >= 3
 
         # Tras completar el barrido, modular cadencia / entrar en espera segura
-        if mem.ciclo_patrulla_completo:
-            limite_tick = (
-                170
-                if (es_ala_estela and mem.politica_actual == PoliticaTactica.COSECHA_ESTELA_CARRONA and unidad.bateria > 55.0)
-                else 130
-            )
-            if tick >= limite_tick or tick % 6 != 0:
-                ev = self._evadir_tormenta_estatico(unidad.pos, mem, tick)
-                if ev is not None:
-                    return ("mover", ev[0], ev[1])
-                return ("esperar",)
-
-        self._transicionar_fsm(mem, EstadoExplorador.PATRULLANDO)
+        self._proponer_estado(mem, EstadoExplorador.PATRULLANDO)
         wps = mem.waypoints
         dest = wps[mem.patrulla_idx % len(wps)]
 
@@ -2781,14 +2927,14 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
     ) -> Tuple[Any, ...]:
         tick = percepcion.tick
         if mem.rescate_actual:
-            self._transicionar_fsm(mem, EstadoRecargador.EN_RESCATE)
+            self._proponer_estado(mem, EstadoRecargador.EN_RESCATE)
             accion_auxilio = self._accion_dron_auxilio(unidad, percepcion, api, mem)
             if accion_auxilio is not None:
                 return accion_auxilio
 
         if unidad.carga_recarga <= 0:
             mem.rescate_actual = None
-            self._transicionar_fsm(mem, EstadoRecargador.RETORNANDO_BASE)
+            self._proponer_estado(mem, EstadoRecargador.RETORNANDO_BASE)
             if percepcion.base_aliada_cerca:
                 return ("recargar_en_base",)
             dest = self._punto_perimetro_base(unidad.pos, percepcion.base_pos)
@@ -2799,7 +2945,7 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
             ev = self._evadir_tormenta_estatico(unidad.pos, mem, tick)
             if ev is not None:
                 return ("mover", ev[0], ev[1])
-            self._transicionar_fsm(mem, EstadoRecargador.EN_ESPERA)
+            self._proponer_estado(mem, EstadoRecargador.EN_ESPERA)
             return ("esperar",)
 
         if not percepcion.base_aliada_cerca:
@@ -2822,7 +2968,7 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
 
         if percepcion.fase_final:
             if unidad.carga > 0:
-                self._transicionar_fsm(mem, EstadoRover.RETORNANDO)
+                self._proponer_estado(mem, EstadoRover.RETORNANDO)
                 if percepcion.base_aliada_cerca:
                     return ("depositar",)
                 dest = self._punto_perimetro_base(unidad.pos, percepcion.base_pos)
@@ -2831,11 +2977,11 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
             ev = self._evadir_tormenta_estatico(unidad.pos, mem, tick)
             if ev is not None:
                 return ("mover", ev[0], ev[1])
-            self._transicionar_fsm(mem, EstadoRover.OCIOSO)
+            self._proponer_estado(mem, EstadoRover.OCIOSO)
             return ("esperar",)
 
         if unidad.carga >= unidad.capacidad:
-            self._transicionar_fsm(mem, EstadoRover.RETORNANDO)
+            self._proponer_estado(mem, EstadoRover.RETORNANDO)
             mem.objetivo_hielo = None
             if percepcion.base_aliada_cerca:
                 return ("depositar",)
@@ -2845,7 +2991,7 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
 
         for hx, hy, cant in percepcion.hielo_visible:
             if (hx, hy) == unidad.pos and cant > 0 and unidad.carga < unidad.capacidad:
-                self._transicionar_fsm(mem, EstadoRover.RECOLECTANDO)
+                self._proponer_estado(mem, EstadoRover.RECOLECTANDO)
                 return ("extraer",)
 
         w1, w2, w3, w4, gamma = self._pesos_dinamicos(mem)
@@ -2915,12 +3061,12 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
 
         if unidad.carga > 0:
             if mejor_tipo == "hielo" and mejor_u > 0.9:
-                self._transicionar_fsm(mem, EstadoRover.RECOLECTANDO)
+                self._proponer_estado(mem, EstadoRover.RECOLECTANDO)
                 mem.objetivo_hielo = mejor_target
                 mem.intencion_tarea = (("hielo", mejor_target), mejor_target)
                 dx, dy = self._paso_seguro(unidad.pos, mejor_target, mem, tick)
                 return ("mover", dx, dy)
-            self._transicionar_fsm(mem, EstadoRover.RETORNANDO)
+            self._proponer_estado(mem, EstadoRover.RETORNANDO)
             if percepcion.base_aliada_cerca:
                 return ("depositar",)
             dest = self._punto_perimetro_base(unidad.pos, percepcion.base_pos)
@@ -2929,7 +3075,7 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
 
         if mejor_tipo == "restos" and mejor_target is not None and mejor_u > 0.0:
             mem.intencion_tarea = (("restos", mejor_target["id"]), tuple(mejor_target["pos"]))
-            self._transicionar_fsm(mem, EstadoRover.CONSUMIENDO_CARRONA)
+            self._proponer_estado(mem, EstadoRover.CONSUMIENDO_CARRONA)
             r_id = mejor_target["id"]
             r_pos = tuple(mejor_target["pos"])
             if distancia_chebyshev(unidad.pos, r_pos) <= 1:
@@ -2954,7 +3100,7 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
             return ("mover", dx, dy)
 
         if mejor_tipo == "hielo" and mejor_target is not None:
-            self._transicionar_fsm(mem, EstadoRover.RECOLECTANDO)
+            self._proponer_estado(mem, EstadoRover.RECOLECTANDO)
             mem.objetivo_hielo = mejor_target
             mem.intencion_tarea = (("hielo", mejor_target), mejor_target)
             dx, dy = self._paso_seguro(unidad.pos, mejor_target, mem, tick)
@@ -2962,7 +3108,7 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
 
         # Despliegue inicial por flancos y cuadrante evitando choque directo central
         if tick < 105 and mem.politica_actual != PoliticaTactica.REPLIEGUE_FINAL:
-            self._transicionar_fsm(mem, EstadoRover.EXPLORANDO)
+            self._proponer_estado(mem, EstadoRover.EXPLORANDO)
             idx = self._extraer_indice_uid(unidad.id)
             w, h = percepcion.grid_size
             bx, by = percepcion.base_pos
@@ -2985,8 +3131,8 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
         if ev is not None:
             return ("mover", ev[0], ev[1])
 
-        self._transicionar_fsm(mem, EstadoRover.OCIOSO)
-        return ("esperar",)
+        self._proponer_estado(mem, EstadoRover.OCIOSO)
+        return self._buscar_sin_objetivo(unidad, percepcion, mem)
 
     # -------------------------------------------------------------------------
     # Sesión 6: Punto de entrada principal no bloqueante y profiling
@@ -3002,6 +3148,7 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
             mem = self._obtener_memoria(unidad)
             self._actualizar_percepcion(unidad, percepcion, mem)
             self._preparar_auxilio(unidad, percepcion, api, mem)
+            self._preparar_roles(unidad, percepcion, mem)
             self._preparar_reservas(unidad, percepcion, api, mem)
             self._preparar_contratos(unidad, percepcion, api, mem)
             self._procesar_mensajes_acl(unidad, percepcion, api, mem)
@@ -3012,6 +3159,11 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
 
             self._enviar_telemetria_gobernanza(unidad, percepcion, api, mem)
             self._votar_aprobacion_copeland(unidad, percepcion, api, mem)
+
+            unidad = self._vista_saldo_rol(unidad, mem)
+            prioridad = self._prioridad_rol(unidad, percepcion, api, mem)
+            if prioridad is not None:
+                return self._accion_reservada(unidad, percepcion, api, mem, prioridad)
 
             accion_bat = self._manejar_bateria_baja_d(unidad, percepcion, api, mem)
             if accion_bat is not None:
@@ -3027,7 +3179,7 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
 
             if unidad.estado == "consumiendo":
                 return self._accion_reservada(
-                    unidad, percepcion, api, mem, self._evaluar_hook_consumiendo(unidad, percepcion, mem)
+                    unidad, percepcion, api, mem, ("esperar",)
                 )
 
             accion_restos = self._evaluar_restos_y_reportar(unidad, percepcion, api, mem)
@@ -3066,7 +3218,7 @@ class EquipoD(_MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMix
             "ticks": n,
             "comms": dict(self.stats_comms),
             "cnp": dict(self.stats_cnp),
-            "hook_d": dict(self.stats_hook_d),
+            "tactica_previa": dict(self.stats_tactica),
             "votaciones": len(self.historial_votaciones),
             "transiciones_fsm": len(self.transiciones_fsm),
         }
