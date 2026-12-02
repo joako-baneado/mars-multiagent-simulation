@@ -14,9 +14,9 @@ Todas las facciones heredan estrictamente de `EquipoBase` sin modificar el motor
 
 | Facción | Archivo | Paradigma Core | Coordinación / Subastas | Elección Social / Gobernanza | Fortaleza Principal |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **LA AGENCIA** | `equipoA.py` | Arquitectura modular de 6 capas calibrada con **RL-CEM** | **CNP** descentralizado (`K=2`, reservas TTL 32) | Consenso deliberativo **AutoGen** (2 rondas + Copeland) cada 45 ticks | Mayor volumen de hielo (`184.0 u.` en 4-Way; `10/10` vs. `EquipoBase`) |
-| **RAVAGERS** | `equipoB.py` | **Blitz Central Agresivo** + Encadenamiento 5/5 + **Modo Reposo** | FIPA-ACL ultra-ligero sin sobrecarga de subastas | Modo Reposo reactivo por cuota (`140 u.` base / `10 u.` rover) + escuadrón élite | Mayor Ratio medio a 200 u. (`0.02437`, 4/8 victorias, solo `782` msgs) |
-| **COLMENA** | `equipoC.py` | **Economía marginal $\Delta\text{Ratio}$** por anillos concéntricos ($R_1, R_2, R_3$) | **Subasta Inversa de Vickrey por Lotes** (*Batch Digest*, `2.62` vetas/msg) | **Condorcet / Copeland ponderado** por crisis cada 26 ticks | **1.º lugar bajo estrés 400 u.** (`0.01877`, `193 u.`) y menor `p99` |
+| **LA AGENCIA** | `equipoA.py` | Arquitectura modular de 6 capas calibrada con **RL-CEM** | **CNP** descentralizado (`K=2`, contratos hasta 120 ticks) | Consenso deliberativo **AutoGen** (2 rondas + Copeland) cada 45 ticks | Mayor volumen de hielo (`184.0 u.` en 4-Way; `10/10` vs. `EquipoBase`) |
+| **RAVAGERS** | `equipoB.py` | **Blitz Central Agresivo** + Encadenamiento 5/5 + **Modo Reposo** | CNP selectivo de hielo, restos y rescates (`K=2`) | Modo Reposo reactivo por cuota (`140 u.` base / `10 u.` rover) + escuadrón élite | Mayor Ratio medio a 200 u. (`0.02437`, 4/8 victorias, solo `782` msgs) |
+| **COLMENA** | `equipoC.py` | **Economía marginal $\Delta\text{Ratio}$** por anillos concéntricos ($R_1, R_2, R_3$) | **CNP por lotes basado en costo**, restos y rescates | **Condorcet / Copeland ponderado** por crisis cada 26 ticks | **1.º lugar bajo estrés 400 u.** (`0.01877`, `193 u.`) y menor `p99` |
 | **CUERVO** | `equipoD.py` | **Enjambre fantasma rival-aware** + mapa de calor $5\times 5$ + estela de tormenta | **CNP Doble Mercado** (`hielo_sigilo`, `soporte_carrona`, `rescate`) | **Votación por Aprobación + Copeland** cada 45 ticks | Mayor supervivencia (`39.6/50`), pico absoluto (`0.02943`) y *hook* exclusivo en `consumiendo` |
 
 ---
@@ -63,7 +63,7 @@ Bajo congestión extrema, el ranking se invierte a favor de los mecanismos econ�
 ```mermaid
 flowchart LR
     S1["1. Percepción y Memoria<br/>(Creencias privadas, decay)"] --> S3["3. Router FIPA-ACL<br/>(Filtros, cooldown, lotes)"]
-    S3 --> S4["4. Subastas / Coord.<br/>(CNP / Vickrey / Triaje)"]
+    S3 --> S4["4. Subastas / Coord.<br/>(CNP / Lotes / Triaje)"]
     S1 --> S2["2. Utilidad U(s,a) y FSM<br/>(A* acotado, carroña)"]
     S3 --> S5["5. Elección Social<br/>(AutoGen / Condorcet / Aprob.)"]
     S4 --> S2
@@ -81,7 +81,7 @@ flowchart LR
 ├── equipo_base.py            # Clase base EquipoBase, constantes y contrato de percepción/comms
 ├── equipoA.py                # LA AGENCIA — 6 capas modulares + RL-CEM + CNP + AutoGen/Copeland
 ├── equipoB.py                # RAVAGERS — Blitz Central Agresivo + FIPA-ACL ligero + Modo Reposo
-├── equipoC.py                # COLMENA — Anillos concéntricos + Batch Digest + Vickrey + Condorcet
+├── equipoC.py                # COLMENA — Anillos concéntricos + Batch Digest + CNP por lotes + Condorcet
 ├── equipoD.py                # CUERVO — Rival-aware 5x5 + Race Check + Hook D + CNP dual + Aprobación
 ├── benchmark_torneo.py       # Suite oficial 4-Way (8 semillas rotadas + estrés 400u + pruebas unitarias)
 ├── benchmark_equipoP.py      # Suite base LA AGENCIA vs. 3 EquipoBase (10 semillas, ablaciones y profiling)
@@ -126,6 +126,11 @@ confirmaciones correlacionadas, deduplicación y presupuesto energético en A/B/
 [Las reservas distribuidas](docs/RESERVAS_TAREAS.md) añaden desempate local,
 adopción confirmada de contratos, resolución de conflictos y recuperación por
 liberación o vencimiento, con mensajería de costo real.
+
+[Las subastas de las cuatro facciones](docs/SUBASTAS_FACCIONES.md) cubren hielo,
+restos y rescates mediante CFP, PROPOSE, ACCEPT y REJECT. C usa costos heurísticos
+sin pagos ni garantía de veracidad. La matriz de pruebas comprueba ganador,
+rechazo efectivo, acciones del motor y recuperación ante fallos.
 
 ### 1. Requisitos e instalación
 
