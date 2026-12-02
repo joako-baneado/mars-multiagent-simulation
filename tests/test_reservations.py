@@ -115,8 +115,6 @@ class ReservationTests(unittest.TestCase):
 
     def test_overlapping_same_manager_auctions_are_not_opened(self):
         for cls, letter in TEAMS:
-            if letter == "B":
-                continue
             with self.subTest(team=letter):
                 s = ContractScenario(cls, letter)
                 self.assertTrue(s.start_auction())
@@ -125,8 +123,6 @@ class ReservationTests(unittest.TestCase):
 
     def test_true_send_without_delivery_never_confirms_assignment(self):
         for cls, letter in TEAMS:
-            if letter == "B":
-                continue
             with self.subTest(team=letter):
                 s = ContractScenario(cls, letter)
                 s.start_auction()
@@ -144,8 +140,6 @@ class ReservationTests(unittest.TestCase):
 
     def test_ack_confirms_assignment_and_failure_releases_exact_lease(self):
         for cls, letter in TEAMS:
-            if letter == "B":
-                continue
             with self.subTest(team=letter):
                 s = ContractScenario(cls, letter)
                 s.start_auction()
@@ -164,8 +158,6 @@ class ReservationTests(unittest.TestCase):
 
     def test_two_managers_converge_to_one_holder_after_crossed_awards(self):
         for cls, letter in TEAMS:
-            if letter == "B":
-                continue
             with self.subTest(team=letter):
                 s = ContractScenario(cls, letter)
                 manager_one, worker_one = s.manager_id, s.worker_id
@@ -223,8 +215,6 @@ class ReservationTests(unittest.TestCase):
 
     def test_failed_winner_send_tries_the_next_bidder(self):
         for cls, letter in TEAMS:
-            if letter == "B":
-                continue
             with self.subTest(team=letter):
                 s = ContractScenario(cls, letter)
                 other_id = letter + "_rover_6"
@@ -242,13 +232,11 @@ class ReservationTests(unittest.TestCase):
                 self.assertEqual(len(s.manager.adjudicaciones_contrato), 1)
                 award = next(iter(s.manager.adjudicaciones_contrato.values()))
                 self.assertEqual(award["postor"], other.id)
-                stats = getattr(s.team, "stats_vickrey", None) or s.team.stats_cnp
+                stats = s.team.stats_cnp
                 self.assertEqual(stats["accept_enviados"], 1)
 
     def test_lost_receipt_ack_cancels_orphan_and_late_ack_cannot_revive_it(self):
         for cls, letter in TEAMS:
-            if letter == "B":
-                continue
             with self.subTest(team=letter):
                 s = ContractScenario(cls, letter)
                 s.start_auction()
@@ -269,8 +257,6 @@ class ReservationTests(unittest.TestCase):
 
     def test_receipt_ack_after_deadline_is_not_confirmed_before_expiry_cleanup(self):
         for cls, letter in TEAMS:
-            if letter == "B":
-                continue
             with self.subTest(team=letter):
                 s = ContractScenario(cls, letter)
                 s.start_auction()
