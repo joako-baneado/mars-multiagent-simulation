@@ -114,8 +114,16 @@ def stress_observations():
                 team, "historial_consenso", getattr(team, "historial_votaciones", []),
             )
             snapshot[letter] = {
-                "live_policies": dict(policies), "votes": len(votes),
-                "leader_status": sim.unidades_por_id[f"{letter}_rover_0"].estado,
+                "live_policies": dict(policies),
+                "votes": sum(t.get("estado") == "elegida" for t in votes),
+                "failed_rounds": sum(t.get("estado") == "sin_quorum" for t in votes),
+                "observed_authorities": sorted({
+                    tuple(m.gobierno["autoridad"]["term"])
+                    for uid, m in memories.items()
+                    if sim.unidades_por_id[uid].estado != "muerto"
+                    and m.gobierno.get("autoridad")
+                }),
+                "primary_status": sim.unidades_por_id[f"{letter}_rover_0"].estado,
             }
         snapshots[sim.tick_count] = snapshot
     return {

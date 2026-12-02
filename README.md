@@ -14,12 +14,18 @@ Todas las facciones heredan estrictamente de `EquipoBase` sin modificar el motor
 
 | Facción | Archivo | Paradigma Core | Coordinación / Subastas | Elección Social / Gobernanza | Fortaleza Principal |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **LA AGENCIA** | `equipoA.py` | Arquitectura de 6 capas con pesos normalizados pendientes de recalibración | **CNP** descentralizado (`K=2`, contratos hasta 120 ticks) | Consenso deliberativo **AutoGen** (2 rondas + Copeland) cada 45 ticks | Mayor volumen de hielo (`184.0 u.` en 4-Way; `10/10` vs. `EquipoBase`) |
-| **RAVAGERS** | `equipoB.py` | **Blitz Central Agresivo** + Encadenamiento 5/5 + búsqueda continua | CNP selectivo de hielo, restos y rescates (`K=2`) | Gobierno colectivo pendiente del plan específico | Mayor Ratio medio a 200 u. (`0.02437`, 4/8 victorias, solo `782` msgs) |
-| **COLMENA** | `equipoC.py` | **Utilidad marginal normalizada** por anillos concéntricos ($R_1, R_2, R_3$) | **CNP por lotes basado en costo**, restos y rescates | **Condorcet / Copeland ponderado** por crisis cada 26 ticks | **1.º lugar bajo estrés 400 u.** (`0.01877`, `193 u.`) y menor `p99` |
-| **CUERVO** | `equipoD.py` | **Enjambre fantasma rival-aware** + mapa de calor $5\times 5$ + estela de tormenta | **CNP Doble Mercado** (`hielo_sigilo`, `soporte_carrona`, `rescate`) | **Votación por Aprobación + Copeland** cada 45 ticks | Mayor supervivencia (`39.6/50`), pico absoluto (`0.02943`); selección táctica previa al consumo |
+| **LA AGENCIA** | `equipoA.py` | Arquitectura de 6 capas con pesos normalizados pendientes de recalibración | **CNP** descentralizado (`K=2`, contratos hasta 120 ticks) | Deliberación ordinal con boletas reales (2 fases + Copeland) y sucesión | Mayor volumen de hielo (`184.0 u.` en 4-Way; `10/10` vs. `EquipoBase`) |
+| **RAVAGERS** | `equipoB.py` | **Blitz Central Agresivo** + Encadenamiento 5/5 + búsqueda continua | CNP selectivo de hielo, restos y rescates (`K=2`) | Condorcet/Copeland periódico; políticas de utilidad y comunicación | Mayor Ratio medio a 200 u. (`0.02437`, 4/8 victorias, solo `782` msgs) |
+| **COLMENA** | `equipoC.py` | **Utilidad marginal normalizada** por anillos concéntricos ($R_1, R_2, R_3$) | **CNP por lotes basado en costo**, restos y rescates | **Condorcet / Copeland ponderado** por crisis y sucesión | **1.º lugar bajo estrés 400 u.** (`0.01877`, `193 u.`) y menor `p99` |
+| **CUERVO** | `equipoD.py` | **Enjambre fantasma rival-aware** + mapa de calor $5\times 5$ + estela de tormenta | **CNP Doble Mercado** (`hielo_sigilo`, `soporte_carrona`, `rescate`) | **Votación por Aprobación + Copeland** y sucesión | Mayor supervivencia (`39.6/50`), pico absoluto (`0.02943`); selección táctica previa al consumo |
 
 ---
+
+La gobernanza usa un consejo de ocho direcciones conocidas, mensajes pagados,
+boletas locales, autoridades con vigencia y resultados versionados. Se requieren
+al menos dos roles distintos; durante particiones pueden coexistir autoridades.
+La difusión al resto de la facción corresponde al plan siguiente (P10).
+Véase [protocolo y límites](docs/GOBIERNO_RECUPERABLE.md).
 
 ## Resultados Destacados
 
@@ -65,7 +71,7 @@ flowchart LR
     S1["1. Percepción y Memoria<br/>(Creencias privadas, decay)"] --> S3["3. Router FIPA-ACL<br/>(Filtros, cooldown, lotes)"]
     S3 --> S4["4. Subastas / Coord.<br/>(CNP / Lotes / Triaje)"]
     S1 --> S2["2. Utilidad U(s,a) y FSM<br/>(A* acotado, carroña)"]
-    S3 --> S5["5. Elección Social<br/>(AutoGen / Condorcet / Aprob.)"]
+    S3 --> S5["5. Elección Social<br/>(Deliberación / Condorcet / Aprob.)"]
     S4 --> S2
     S5 --> S2
     S2 --> S6["6. Profiling y Caché O(1)<br/>(time.perf_counter)"]
@@ -79,7 +85,7 @@ flowchart LR
 .
 ├── simulador.py              # Motor gráfico y lógico de la simulación en Marte (Pygame)
 ├── equipo_base.py            # Clase base EquipoBase, constantes y contrato de percepción/comms
-├── equipoA.py                # LA AGENCIA — 6 capas modulares + RL-CEM + CNP + AutoGen/Copeland
+├── equipoA.py                # LA AGENCIA — 6 capas modulares + RL-CEM + CNP + deliberación/Copeland
 ├── equipoB.py                # RAVAGERS — Blitz Central Agresivo + CNP selectivo + búsqueda continua
 ├── equipoC.py                # COLMENA — Anillos concéntricos + Batch Digest + CNP por lotes + Condorcet
 ├── equipoD.py                # CUERVO — Rival-aware 5x5 + Race Check + Hook D + CNP dual + Aprobación
