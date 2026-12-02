@@ -235,3 +235,13 @@ limitó el presupuesto A* conjunto, en lugar de permitir 24 expansiones por cada
 ruta candidata. Las mediciones definitivas de rendimiento y la recalibración
 multisemilla conservan sus planes específicos. Los informes y datos históricos
 no se regeneran en este cambio.
+
+## Integración posterior de gobernanza (P09)
+
+B aplica ahora la política elegida por Condorcet/Copeland a los pesos normalizados:
+expansión favorece hielo; ahorro aumenta costo/riesgo; supervivencia aumenta energía;
+repliegue reduce hielo y eleva costo/riesgo. Los multiplicadores y límites están
+explicados en [GOBIERNO_RECUPERABLE.md](GOBIERNO_RECUPERABLE.md). La viabilidad
+energética y las prioridades obligatorias siguen siendo previas a la utilidad.
+Las cifras de la sección anterior corresponden exclusivamente a P08; la integración
+P09 registra sus propias mediciones y no recalibra los pesos con el torneo.
