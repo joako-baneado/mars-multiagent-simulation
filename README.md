@@ -14,9 +14,9 @@ Todas las facciones heredan estrictamente de `EquipoBase` sin modificar el motor
 
 | Facción | Archivo | Paradigma Core | Coordinación / Subastas | Elección Social / Gobernanza | Fortaleza Principal |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **LA AGENCIA** | `equipoA.py` | Arquitectura modular de 6 capas calibrada con **RL-CEM** | **CNP** descentralizado (`K=2`, contratos hasta 120 ticks) | Consenso deliberativo **AutoGen** (2 rondas + Copeland) cada 45 ticks | Mayor volumen de hielo (`184.0 u.` en 4-Way; `10/10` vs. `EquipoBase`) |
+| **LA AGENCIA** | `equipoA.py` | Arquitectura de 6 capas con pesos normalizados pendientes de recalibración | **CNP** descentralizado (`K=2`, contratos hasta 120 ticks) | Consenso deliberativo **AutoGen** (2 rondas + Copeland) cada 45 ticks | Mayor volumen de hielo (`184.0 u.` en 4-Way; `10/10` vs. `EquipoBase`) |
 | **RAVAGERS** | `equipoB.py` | **Blitz Central Agresivo** + Encadenamiento 5/5 + búsqueda continua | CNP selectivo de hielo, restos y rescates (`K=2`) | Gobierno colectivo pendiente del plan específico | Mayor Ratio medio a 200 u. (`0.02437`, 4/8 victorias, solo `782` msgs) |
-| **COLMENA** | `equipoC.py` | **Economía marginal $\Delta\text{Ratio}$** por anillos concéntricos ($R_1, R_2, R_3$) | **CNP por lotes basado en costo**, restos y rescates | **Condorcet / Copeland ponderado** por crisis cada 26 ticks | **1.º lugar bajo estrés 400 u.** (`0.01877`, `193 u.`) y menor `p99` |
+| **COLMENA** | `equipoC.py` | **Utilidad marginal normalizada** por anillos concéntricos ($R_1, R_2, R_3$) | **CNP por lotes basado en costo**, restos y rescates | **Condorcet / Copeland ponderado** por crisis cada 26 ticks | **1.º lugar bajo estrés 400 u.** (`0.01877`, `193 u.`) y menor `p99` |
 | **CUERVO** | `equipoD.py` | **Enjambre fantasma rival-aware** + mapa de calor $5\times 5$ + estela de tormenta | **CNP Doble Mercado** (`hielo_sigilo`, `soporte_carrona`, `rescate`) | **Votación por Aprobación + Copeland** cada 45 ticks | Mayor supervivencia (`39.6/50`), pico absoluto (`0.02943`); selección táctica previa al consumo |
 
 ---
@@ -139,6 +139,10 @@ exploradores, redundancia y frescura desde los benchmarks, fuera de las decision
 [Los roles y sus estados](docs/ROLES_ESTADOS.md) mantienen búsqueda y patrulla,
 priorizan batería y retorno, y evalúan la táctica de D antes del consumo. El sesgo
 residual de la letra D en el motor oficial está reproducido y documentado.
+
+[La utilidad y navegación energética](docs/UTILIDAD_ENERGIA.md) usan costos de
+paso 1/5, retorno completo, ganancia útil y riesgos separados de pulso/empuje.
+Los pesos iniciales requieren nueva calibración y no acreditan una mejora de Ratio.
 
 ### 1. Requisitos e instalación
 
