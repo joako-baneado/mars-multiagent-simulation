@@ -102,7 +102,7 @@ flowchart LR
 
 ## Instalación y Uso
 
-### Verificación automatizada (P01)
+### Verificación automatizada (P01–P02)
 
 ```bash
 python -m verification.integrity
@@ -115,6 +115,10 @@ mensajería y la integración aislada de A/B/C/D. Los diagnósticos conservan fa
 pendientes de la auditoría: **pasar la suite base no acredita toda la rúbrica**.
 Consulta [el alcance y los comandos](docs/VERIFICACION.md) y los
 [14 planes de corrección](docs/PLANES_IMPLEMENTACION.md).
+
+[P02](docs/P02_CONTRATOS.md) corrige la ejecución y el ciclo de vida de contratos
+en A/C/D. Los informes y resultados experimentales anteriores corresponden al
+código previo; se regenerarán en P13/P14.
 
 ### 1. Requisitos e instalación
 

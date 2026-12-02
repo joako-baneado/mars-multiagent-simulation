@@ -40,22 +40,18 @@ def rescue_without_recipient():
 
 
 def accepted_remote_ice():
-    eq = EquipoA()
-    eq.inicializar("A", (0, 0), (60, 45))
-    unit = make_unit(pos=(3, 3))
-    api = InstrumentedAPI(make_world(unit), unit.id)
-    target = (20, 20)
-    message = {
-        "emisor_id": "A_expl_1", "asunto": "cnp_accept",
-        "datos": {
-            "performative": "ACCEPT_PROPOSAL", "ontology": "cnp-task",
-            "conversation_id": "audit-remote-ice",
-            "content": {"tipo_tarea": "hielo", "pos": target, "cantidad": 5},
-        },
-    }
-    action = eq.decidir_unidad(unit, make_perception(200, mensajes=[message]), api)
-    mem = eq._agentes[unit.id]
+    # P02 correlates awards with successful proposals. Exercise a real auction;
+    # an unsolicited ACCEPT is now correctly ignored, not proof of the old bug.
+    from tests.contract_fixtures import ContractScenario
+
+    scenario = ContractScenario(EquipoA, "A")
+    scenario.start_auction()
+    scenario.decide(100)
+    scenario.decide_manager(101)
+    action = scenario.decide(102)
+    mem, target = scenario.memory, scenario.target
     return {
+        "protocol": "CFP -> PROPOSE -> ACCEPT_PROPOSAL",
         "action": action, "target": mem.objetivo_hielo,
         "known_ice": list(mem.hielo),
         "historical_symptom_observed": action == ("esperar",) and target not in mem.hielo,

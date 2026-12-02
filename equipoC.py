@@ -166,6 +166,13 @@ class MemoriaColmena:
     tipo: str
     estado_fsm: str
 
+    # Contratos privados: conversaciones propuestas, activas y terminales.
+    tick_contrato: int = 0
+    propuestas_contrato: Dict[Any, Dict[str, Any]] = field(default_factory=dict)
+    contratos_cerrados: Dict[Any, Dict[str, Any]] = field(default_factory=dict)
+    adjudicaciones_contrato: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    contrato_actual: Optional[Dict[str, Any]] = None
+
     hielo: Dict[Tuple[int, int], CreenciaHielo] = field(default_factory=dict)
     restos: Dict[str, CreenciaRestos] = field(default_factory=dict)
     tormentas: List[TrazaTormenta] = field(default_factory=list)
@@ -206,12 +213,299 @@ class MemoriaColmena:
     bajas_conocidas: Set[str] = field(default_factory=set)
 
 
-class EquipoC(EquipoBase):
+class _ContratosMixin:
+    """Ciclo CNP privado por unidad, autocontenido para la entrega individual."""
+
+    def _contenido_contrato(self, mem, destino, performativa, ontologia, datos):
+        if ontologia != self._ontologia_contrato:
+            return datos
+        datos = dict(datos)
+        datos["destinatario"] = destino
+        datos["emitido_tick"] = mem.tick_contrato
+        datos["vence_tick"] = mem.tick_contrato + (
+            120 if performativa == "ACCEPT_PROPOSAL" else 12
+        )
+        return datos
+
+    def _tarea_contrato(self, content):
+        """Normaliza solo datos de tarea; ignora metadatos ACL y gobernanza."""
+        try:
+            tipo = self._tipos_contrato[content[self._campo_contrato]]
+
+            def posicion(value):
+                if (not isinstance(value, (list, tuple)) or len(value) != 2
+                        or any(type(v) is not int for v in value)):
+                    raise ValueError("Coordenada invalida")
+                if not all(0 <= value[i] < self.grid_size[i] for i in (0, 1)):
+                    raise ValueError("Fuera del mapa")
+                return tuple(value)
+
+            if tipo == "hielo":
+                lote = content.get("lote") if self._campo_contrato == "tipo_sub" else None
+                lote = lote if lote is not None else [content]
+                if not isinstance(lote, list) or not 1 <= len(lote) <= 4:
+                    return None
+                objetivos = []
+                for item in lote:
+                    cantidad = item["cantidad"]
+                    if type(cantidad) is not int or not 1 <= cantidad <= 5:
+                        return None
+                    objetivos.append((posicion(item["pos"]), cantidad))
+                if len({p for p, _ in objetivos}) != len(objetivos):
+                    return None
+                return {"tipo": tipo, "objetivos": tuple(objetivos)}
+            pos = posicion(content["pos"])
+            if tipo == "restos":
+                rid, combustible = content["id"], content["combustible"]
+                if not isinstance(rid, str) or not rid or combustible not in (10, 20):
+                    return None
+                return {"tipo": tipo, "pos": pos, "id": rid,
+                        "combustible": combustible}
+            rover = content["rover_id"]
+            if not isinstance(rover, str) or not rover.startswith(self.letra + "_rover_"):
+                return None
+            return {"tipo": tipo, "pos": pos, "rover_id": rover}
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def _sobre_contrato_valido(self, unidad, percepcion, emisor, conv_id, content):
+        if (not isinstance(content, dict) or not isinstance(conv_id, str) or not conv_id
+                or not isinstance(emisor, str) or emisor == unidad.id
+                or not emisor.startswith(self.letra + "_")
+                or content.get("destinatario") != unidad.id):
+            return False
+        inicio, fin = content.get("emitido_tick"), content.get("vence_tick")
+        return (type(inicio) is int and type(fin) is int
+                and inicio <= percepcion.tick <= fin <= inicio + 120)
+
+    def _preparar_contratos(self, unidad, percepcion, api, mem):
+        tick = percepcion.tick
+        mem.tick_contrato = tick
+        for clave, propuesta in list(mem.propuestas_contrato.items()):
+            if propuesta["hasta"] < tick:
+                mem.contratos_cerrados[clave] = {"estado": "expirado", "tick": tick}
+                del mem.propuestas_contrato[clave]
+        mem.contratos_cerrados = {
+            k: v for k, v in mem.contratos_cerrados.items() if tick - v["tick"] <= 240
+        }
+        mem.adjudicaciones_contrato = {
+            k: v for k, v in mem.adjudicaciones_contrato.items() if v["hasta"] >= tick
+        }
+        if mem.contrato_actual:
+            if percepcion.fase_final or unidad.bateria <= UMBRAL_BATERIA_BAJA:
+                self._cerrar_contrato(unidad, api, mem, "fallido", "seguridad")
+            elif tick > mem.contrato_actual["hasta"]:
+                self._cerrar_contrato(unidad, api, mem, "expirado", "plazo")
+
+    def _registrar_adjudicacion(self, mem, conv_id, destino, content):
+        tarea = self._tarea_contrato(content)
+        if tarea:
+            mem.adjudicaciones_contrato[conv_id] = {
+                "postor": destino, "tarea": tarea, "hasta": mem.tick_contrato + 120,
+            }
+
+    def _claves_tarea(self, tarea):
+        if tarea["tipo"] == "hielo":
+            return [("hielo", p) for p, _ in tarea["objetivos"]]
+        if tarea["tipo"] == "restos":
+            return [("restos", tarea["id"])]
+        return [("rescate", tarea["rover_id"])]
+
+    def _resultado_contrato(self, mem, emisor, conv_id, content):
+        adjudicacion = mem.adjudicaciones_contrato.get(conv_id)
+        if not adjudicacion or adjudicacion["postor"] != emisor:
+            return
+        del mem.adjudicaciones_contrato[conv_id]
+        otras = {clave for a in mem.adjudicaciones_contrato.values()
+                 for clave in self._claves_tarea(a["tarea"])}
+        for clave in self._claves_tarea(adjudicacion["tarea"]):
+            if clave not in otras:
+                mem.reservas_ajenas.pop(clave, None)
+        mem.contratos_cerrados[(emisor, conv_id)] = {
+            "estado": content["estado"], "tick": mem.tick_contrato,
+        }
+
+    def _cerrar_contrato(self, unidad, api, mem, estado, motivo):
+        contrato = mem.contrato_actual
+        if contrato is None:
+            return
+        tarea = contrato["tarea"]
+        mem.contratos_cerrados[contrato["clave"]] = {
+            "estado": estado, "motivo": motivo, "tick": mem.tick_contrato,
+        }
+        mem.propuestas_contrato.pop(contrato["clave"], None)
+        mem.contrato_actual = None
+        if tarea["tipo"] == "hielo":
+            mem.objetivo_hielo = None
+            if hasattr(mem, "ruta_lote"):
+                mem.ruta_lote.clear()
+        elif tarea["tipo"] == "restos":
+            mem.objetivo_restos = None
+        else:
+            mem.rescate_actual = None
+        # Una notificacion terminal, nunca un bucle de reintentos ni difusion.
+        if unidad.bateria > 2.0:
+            self._enviar_acl(
+                api, mem, contrato["clave"][0],
+                "INFORM" if estado == "completado" else "FAILURE",
+                self._ontologia_contrato, contrato["clave"][1],
+                {"tipo": "resultado_contrato", "estado": estado, "motivo": motivo,
+                 "recogido": contrato["recogido"]},
+            )
+
+    def _aceptar_contrato(self, unidad, percepcion, api, mem, emisor, conv_id, content):
+        clave = (emisor, conv_id)
+        pendiente = mem.propuestas_contrato.get(clave)
+        tarea = self._tarea_contrato(content)
+        if (clave in mem.contratos_cerrados or not pendiente or not tarea
+                or pendiente["hasta"] < percepcion.tick or tarea != pendiente["tarea"]):
+            return
+        if mem.contrato_actual and mem.contrato_actual["clave"] == clave:
+            return  # Duplicado: no renovar plazos, memoria ni consumo.
+        ocupado = mem.contrato_actual is not None or (
+            tarea["tipo"] == "rescate" and mem.rescate_actual is not None
+        )
+        inseguro = (percepcion.fase_final or unidad.bateria <= UMBRAL_BATERIA_BAJA
+                    or unidad.estado in ("esperando_recarga", "consumiendo")
+                    or (tarea["tipo"] == "hielo" and unidad.carga >= unidad.capacidad))
+        if ocupado or inseguro:
+            mem.propuestas_contrato.pop(clave, None)
+            mem.contratos_cerrados[clave] = {"estado": "fallido", "tick": percepcion.tick}
+            if unidad.bateria > 2.0:
+                self._enviar_acl(
+                    api, mem, emisor, "FAILURE", self._ontologia_contrato, conv_id,
+                    {"tipo": "resultado_contrato", "estado": "fallido",
+                     "motivo": "ocupado" if ocupado else "seguridad"},
+                )
+            return
+        mem.propuestas_contrato.pop(clave, None)
+        mem.contrato_actual = {
+            "clave": clave, "tarea": tarea, "estado": "adjudicado",
+            "hasta": min(content["vence_tick"], percepcion.tick + 120),
+            "carga_anterior": unidad.carga, "recogido": 0,
+            "cuota": min(sum(q for _, q in tarea.get("objetivos", ())),
+                         unidad.capacidad - unidad.carga),
+            "ultima_accion": None, "bateria_anterior": unidad.bateria,
+        }
+        if tarea["tipo"] == "hielo":
+            for pos, cantidad in tarea["objetivos"]:
+                visible = distancia_chebyshev(unidad.pos, pos) <= RADIO_VISION[unidad.tipo]
+                if visible and not any((x, y) == pos and q > 0
+                                       for x, y, q in percepcion.hielo_visible):
+                    mem.hielo.pop(pos, None)
+                    continue
+                kwargs = dict(pos=pos, cantidad=cantidad,
+                              tick_obs=percepcion.tick, origen="cnp")
+                if hasattr(self, "_clasificar_anillo"):
+                    kwargs["anillo"] = self._clasificar_anillo(pos)
+                # Nunca reemplazar una observacion local del mismo turno.
+                if pos not in mem.hielo or mem.hielo[pos].tick_obs < percepcion.tick:
+                    mem.hielo[pos] = CreenciaHielo(**kwargs)
+            mem.objetivo_hielo = tarea["objetivos"][0][0]
+            if hasattr(mem, "ruta_lote"):
+                mem.ruta_lote = [p for p, _ in tarea["objetivos"]]
+        elif tarea["tipo"] == "restos":
+            mem.restos[tarea["id"]] = CreenciaRestos(
+                id=tarea["id"], pos=tarea["pos"], combustible=tarea["combustible"],
+                tick_obs=percepcion.tick, equipo_origen="?",
+            )
+            mem.objetivo_restos = {"id": tarea["id"], "pos": tarea["pos"]}
+        else:
+            mem.rescate_actual = {"rover_id": tarea["rover_id"], "pos": tarea["pos"]}
+            mem.ticks_en_rescate = 0
+            self._enviar_acl(
+                api, mem, tarea["rover_id"], "AGREE", self._ontologia_auxilio,
+                conv_id, {"rover_id": tarea["rover_id"], "rescatista": unidad.id},
+                asunto_legado="rescate_agree",
+            )
+
+    def _accion_contrato(self, unidad, percepcion, api, mem):
+        contrato = mem.contrato_actual
+        if contrato is None:
+            return None
+        tick, tarea = percepcion.tick, contrato["tarea"]
+        if percepcion.fase_final or unidad.bateria <= UMBRAL_BATERIA_BAJA:
+            self._cerrar_contrato(unidad, api, mem, "fallido", "seguridad")
+            return None
+        if tick > contrato["hasta"]:
+            self._cerrar_contrato(unidad, api, mem, "expirado", "plazo")
+            return None
+        contrato["estado"] = "ejecutando"
+        anterior = contrato["ultima_accion"]
+        if tarea["tipo"] == "hielo":
+            contrato["recogido"] += max(0, unidad.carga - contrato["carga_anterior"])
+            contrato["carga_anterior"] = unidad.carga
+            if contrato["recogido"] >= contrato["cuota"]:
+                self._cerrar_contrato(unidad, api, mem, "completado", "carga_extraida")
+                return None
+            visibles = {(x, y): q for x, y, q in percepcion.hielo_visible}
+            candidatos = [p for p, _ in tarea["objetivos"] if p in mem.hielo
+                          and (distancia_chebyshev(unidad.pos, p)
+                               > RADIO_VISION[unidad.tipo] or visibles.get(p, 0) > 0)]
+            if not candidatos or unidad.carga >= unidad.capacidad:
+                self._cerrar_contrato(unidad, api, mem, "fallido", "recurso_agotado")
+                return None
+            pos = min(candidatos, key=lambda p: distancia_chebyshev(unidad.pos, p))
+            mem.objetivo_hielo = pos
+            self._transicionar_fsm(mem, EstadoRover.RECOLECTANDO)
+            accion = ("extraer",) if unidad.pos == pos else None
+        elif tarea["tipo"] == "restos":
+            if unidad.estado == "consumiendo":
+                return ("esperar",)
+            if anterior and anterior[0] == "consumir_restos":
+                exito = unidad.bateria > contrato["bateria_anterior"]
+                self._cerrar_contrato(
+                    unidad, api, mem, "completado" if exito else "fallido",
+                    "consumo_terminado" if exito else "consumo_no_confirmado",
+                )
+                return None
+            pos = tarea["pos"]
+            cerca = distancia_chebyshev(unidad.pos, pos) <= RADIO_VISION[unidad.tipo]
+            if tarea["id"] not in mem.restos or (cerca and not any(
+                    r["id"] == tarea["id"] for r in percepcion.restos_visible)):
+                self._cerrar_contrato(unidad, api, mem, "fallido", "restos_agotados")
+                return None
+            self._transicionar_fsm(mem, EstadoRover.CONSUMIENDO_CARRONA)
+            accion = (("consumir_restos", tarea["id"], "propia")
+                      if distancia_chebyshev(unidad.pos, pos) <= 1 else None)
+        else:
+            if anterior and anterior[0] == "recargar_aliado":
+                exito = unidad.carga_recarga == 0
+                self._cerrar_contrato(
+                    unidad, api, mem, "completado" if exito else "fallido",
+                    "recarga_realizada" if exito else "recarga_no_confirmada",
+                )
+                return None
+            if not mem.rescate_actual:
+                self._cerrar_contrato(unidad, api, mem, "fallido", "rescate_cancelado")
+                return None
+            decidir = getattr(self, "_decidir_dron_recarga_p", None)
+            accion = (decidir or self._decidir_recargador)(unidad, percepcion, api, mem)
+            contrato["ultima_accion"] = accion
+            return accion
+        if accion is None:
+            distancia = distancia_chebyshev(unidad.pos, pos)
+            vuelta = max(0, distancia_chebyshev(pos, percepcion.base_pos) - 2)
+            if unidad.bateria - distancia - vuelta <= UMBRAL_BATERIA_BAJA:
+                self._cerrar_contrato(unidad, api, mem, "fallido", "energia_insuficiente")
+                return None
+            accion = ("mover", *self._paso_seguro(unidad.pos, pos, mem, tick))
+        contrato["ultima_accion"] = accion
+        contrato["bateria_anterior"] = unidad.bateria
+        return accion
+
+
+class EquipoC(_ContratosMixin, EquipoBase):
     """
     Facción COLMENA: limpieza en anillos concéntricos guiada por retorno
     marginal (ΔRatio), boletines FIPA-ACL por lotes, subasta inversa de
     Vickrey por lotes y elección social Condorcet/Copeland ponderada por crisis.
     """
+
+    _ontologia_contrato = 'vickrey-bundle'
+    _ontologia_auxilio = 'rescue-triage'
+    _campo_contrato = 'tipo_sub'
+    _tipos_contrato = {'lote_hielo': 'hielo', 'rescate': 'rescate'}
 
     nombre: str = "COLMENA"
 
@@ -543,9 +837,14 @@ class EquipoC(EquipoBase):
         content: Dict[str, Any],
         asunto_legado: Optional[str] = None,
     ) -> bool:
+        content = self._contenido_contrato(
+            mem, dest_id, performative, ontology, content
+        )
         datos = self._empaquetar_acl(mem, performative, ontology, conversation_id, content)
         ok = api.enviar_mensaje(dest_id, asunto_legado or f"{ontology}:{performative}", datos)
         if ok:
+            if ontology == self._ontologia_contrato and performative == "ACCEPT_PROPOSAL":
+                self._registrar_adjudicacion(mem, conversation_id, dest_id, content)
             self._registrar_envio(performative, ontology, 1)
         return ok
 
@@ -813,12 +1112,55 @@ class EquipoC(EquipoBase):
         content: Dict[str, Any],
     ) -> None:
         tick = percepcion.tick
+        if not self._sobre_contrato_valido(
+            unidad, percepcion, emisor, conv_id, content
+        ):
+            return
+        clave = (emisor, conv_id)
+        if performative in ("INFORM", "FAILURE"):
+            if (content.get("tipo") == "resultado_contrato"
+                    and content.get("estado") in ("completado", "fallido", "expirado")):
+                self._resultado_contrato(mem, emisor, conv_id, content)
+            return
+        if performative == "ACCEPT_PROPOSAL":
+            self._aceptar_contrato(
+                unidad, percepcion, api, mem, emisor, conv_id, content
+            )
+            return
+        if performative == "CFP":
+            tarea = self._tarea_contrato(content)
+            if (not tarea or clave in mem.contratos_cerrados
+                    or clave in mem.propuestas_contrato or mem.contrato_actual
+                    or len(mem.propuestas_contrato) >= 8
+                    or percepcion.fase_final
+                    or (tarea["tipo"] == "rescate") != (unidad.tipo == "dron_recarga")
+                    or unidad.tipo == "dron_explorador"):
+                return
+        elif performative == "PROPOSE":
+            subasta = mem.subastas_activas.get(conv_id)
+            if (not subasta or tick > subasta.tick_cierre
+                    or emisor not in subasta.candidatos_enviados
+                    or any(p["postor"] == emisor for p in subasta.propuestas)):
+                return
+            valor = content.get("cost", content.get("bid"))
+            if (not isinstance(valor, (int, float)) or not math.isfinite(valor)
+                    or not isinstance(content.get("bateria"), (int, float))
+                    or not math.isfinite(content["bateria"])):
+                return
+        elif performative == "REJECT_PROPOSAL":
+            if (clave not in mem.propuestas_contrato
+                    or (mem.contrato_actual and mem.contrato_actual["clave"] == clave)):
+                return
+            if self._tarea_contrato(content) != mem.propuestas_contrato[clave]["tarea"]:
+                return
+            del mem.propuestas_contrato[clave]
+            mem.contratos_cerrados[clave] = {"estado": "rechazado", "tick": tick}
         if performative == "CFP":
             if unidad.bateria <= 15.0:
                 return
             costo = self._calcular_costo_puja_vickrey(unidad, percepcion, mem, content)
             if costo is not None:
-                self._enviar_acl(
+                enviado = self._enviar_acl(
                     api,
                     mem,
                     emisor,
@@ -833,6 +1175,11 @@ class EquipoC(EquipoBase):
                     },
                     asunto_legado="vickrey_propose",
                 )
+                if enviado:
+                    mem.propuestas_contrato[clave] = {
+                        "estado": "propuesto", "tarea": tarea,
+                        "hasta": min(content["vence_tick"], tick + 12),
+                    }
 
         elif performative == "PROPOSE":
             sub = mem.subastas_activas.get(conv_id)
@@ -844,39 +1191,6 @@ class EquipoC(EquipoBase):
                         "cost": float(content.get("cost", 1e6)),
                         "bateria": float(content.get("bateria", 0.0)),
                     }
-                )
-
-        elif performative == "ACCEPT_PROPOSAL":
-            tipo_sub = content.get("tipo_sub")
-            if tipo_sub == "lote_hielo" and unidad.tipo == "rover":
-                lote = content.get("lote", [])
-                if lote:
-                    ruta, _, _ = self._ordenar_ruta_lote(unidad.pos, lote)
-                    mem.ruta_lote = ruta
-                    mem.objetivo_hielo = ruta[0]
-                    for item in lote:
-                        p = tuple(item["pos"])
-                        mem.hielo[p] = CreenciaHielo(
-                            pos=p,
-                            cantidad=int(item.get("cantidad", 1)),
-                            tick_obs=tick,
-                            anillo=self._clasificar_anillo(p),
-                            origen="vickrey",
-                        )
-            elif tipo_sub == "rescate" and unidad.tipo == "dron_recarga":
-                rpos = tuple(content["pos"])
-                mem.rescate_actual = {"rover_id": content["rover_id"], "pos": rpos}
-                mem.ticks_en_rescate = 0
-                self._transicionar_fsm(mem, EstadoRecargador.EN_RESCATE)
-                self._enviar_acl(
-                    api,
-                    mem,
-                    content["rover_id"],
-                    "AGREE",
-                    "rescue-triage",
-                    conv_id,
-                    {"rover_id": content["rover_id"], "rescatista": unidad.id},
-                    asunto_legado="rescate_agree",
                 )
 
         elif performative == "REJECT_PROPOSAL":
@@ -1912,6 +2226,7 @@ class EquipoC(EquipoBase):
 
             mem = self._obtener_memoria(unidad)
             self._actualizar_percepcion_y_olvido(unidad, percepcion, mem)
+            self._preparar_contratos(unidad, percepcion, api, mem)
             self._procesar_mensajes_acl(unidad, percepcion, api, mem)
 
             if mem.subastas_activas:
@@ -1923,6 +2238,10 @@ class EquipoC(EquipoBase):
             accion_bat = self._manejar_bateria_baja_c(unidad, percepcion, api, mem)
             if accion_bat is not None:
                 return accion_bat
+
+            accion_contrato = self._accion_contrato(unidad, percepcion, api, mem)
+            if accion_contrato is not None:
+                return accion_contrato
 
             if unidad.estado == "consumiendo":
                 self._transicionar_fsm(mem, EstadoRover.CONSUMIENDO_CARRONA)
