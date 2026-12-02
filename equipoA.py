@@ -521,7 +521,7 @@ class _ReservasMixin:
                        for a in mem.adjudicaciones_contrato.values())
 
     def _adjudicar_reservado(self, unidad, percepcion, api, mem):
-        stats = getattr(self, "stats_vickrey", None) or self.stats_cnp
+        stats = self.stats_cnp
         for conv, sub in list(mem.subastas_activas.items()):
             if (not sub.cerrada and percepcion.tick < sub.tick_cierre
                     and len(sub.propuestas) < len(sub.candidatos_enviados)):
@@ -1863,10 +1863,11 @@ class EquipoA(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
                     or emisor not in subasta.candidatos_enviados
                     or any(p["postor"] == emisor for p in subasta.propuestas)):
                 return
-            valor = content.get("cost", content.get("bid"))
-            if (not isinstance(valor, (int, float)) or not math.isfinite(valor)
+            valor = content.get("bid")
+            if (not isinstance(valor, (int, float)) or not math.isfinite(valor) or valor <= 0
                     or not isinstance(content.get("bateria"), (int, float))
-                    or not math.isfinite(content["bateria"])):
+                    or not math.isfinite(content["bateria"])
+                    or not 0 <= content["bateria"] <= 100):
                 return
         elif performative == "REJECT_PROPOSAL":
             if (clave not in mem.propuestas_contrato
@@ -1950,20 +1951,22 @@ class EquipoA(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
                 for uid, info in mem.contactos_rovers.items()
                 if info[2] == "activo"
                 and info[1] > UMBRAL_BATERIA_BAJA + 10.0
+                and tick - info[3] <= 40
                 and distancia_chebyshev(pos_ref, info[0]) <= 24
             ]
-            elegibles.sort(key=lambda x: x[0])
+            elegibles.sort(key=lambda x: (x[0], x[1]))
             candidatos = [uid for _, uid in elegibles[:2]]
         elif tipo_tarea == "rescate":
             elegibles = [
                 (distancia_chebyshev(pos_ref, info[0]), uid)
                 for uid, info in mem.contactos_recargadores.items()
                 if info[1] > UMBRAL_BATERIA_BAJA + 10.0
+                and info[2] == "activo" and tick - info[3] <= 40
             ]
-            elegibles.sort(key=lambda x: x[0])
+            elegibles.sort(key=lambda x: (x[0], x[1]))
             candidatos = [uid for _, uid in elegibles[:2]]
 
-        conv_id = f"cnp_{tipo_tarea}_{unidad.id}_{tick}"
+        conv_id = f"cnp_{tipo_tarea}_{unidad.id}_{objetivo_key}_{tick}"
         ventana = 4 if tipo_tarea in ("hielo", "restos") else 3
 
         if candidatos:
