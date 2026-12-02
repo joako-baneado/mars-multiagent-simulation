@@ -148,7 +148,7 @@ class GovernanceTests(unittest.TestCase):
                 for uid in s.members[1:]:
                     s.kill(uid)
                 initial = s.memory(s.members[0]).politica_actual
-                s.run(1, 100)
+                s.run(1, 90)  # P10 enters safe fallback after tick 96 without a certificate.
                 self.assertFalse(s.elected())
                 self.assertEqual(s.memory(s.members[0]).politica_actual, initial)
                 self.assertTrue(s.team._historial_gobierno_eval)
