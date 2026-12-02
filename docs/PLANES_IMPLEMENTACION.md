@@ -408,8 +408,8 @@ actualizar el registro antes de continuar.
 | P05 | Fusionado | feature/subastas-cuatro-facciones | [PR #5](https://github.com/joako-baneado/mars-multiagent-simulation/pull/5) |
 | P06 | Fusionado | fix/memoria-cobertura-frescas | [PR #6](https://github.com/joako-baneado/mars-multiagent-simulation/pull/6) |
 | P07 | Fusionado | fix/roles-estados-obligatorios | [PR #7](https://github.com/joako-baneado/mars-multiagent-simulation/pull/7) |
-| P08 | Implementado; pendiente de revisión y merge | fix/utilidad-costos-energeticos | PR asociado a esta rama |
-| P09 | Pendiente | feature/gobierno-colectivo-resiliente | — |
+| P08 | Fusionado | fix/utilidad-costos-energeticos | [PR #8](https://github.com/joako-baneado/mars-multiagent-simulation/pull/8) |
+| P09 | Implementado; pendiente de revisión y merge | feature/gobierno-colectivo-resiliente | PR asociado a esta rama |
 | P10 | Pendiente | feature/difusion-politicas-colectivas | — |
 | P11 | Pendiente | test/evaluacion-cuatrocientas-unidades | — |
 | P12 | Pendiente | perf/presupuesto-latencia-estricto | — |
