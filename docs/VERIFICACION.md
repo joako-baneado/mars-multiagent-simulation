@@ -132,3 +132,18 @@ P01 no cambia estrategias, plantillas, informes ni resultados de torneos. No
 certifica exclusividad distribuida, elección social, rendimiento competitivo,
 partidas reglamentarias completas ni máximo de latencia a 400 unidades. Esas
 verificaciones pertenecen a los planes siguientes.
+
+## Gobernanza recuperable (P09)
+
+`python -m unittest tests.test_governance -v` valida boletas pagadas y sucesión en
+cuatro estrategias: muerte antes/después de elegir, representantes ausentes,
+quorum insuficiente, partición y recuperación, ciclos, plazos, versiones, mensajes
+alterados, fase final y cambios reales de B. El fixture conserva posiciones fijas;
+la integración separada de 240 ticks aplica movimientos reales. Son 153 pruebas
+en la batería completa, con plantillas e importación individual verificadas.
+
+La observación opcional de 400 unidades ahora distingue elecciones completadas,
+rondas fallidas y autoridades conocidas por supervivientes; el estado del primario
+es solo evaluación. No debe confundirse con detección de muerte desde la estrategia.
+Véase [GOBIERNO_RECUPERABLE.md](GOBIERNO_RECUPERABLE.md) para parámetros,
+resultados observados y límites de quorum, particiones y difusión pendiente P10.
