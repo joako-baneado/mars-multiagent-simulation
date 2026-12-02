@@ -1,0 +1,2763 @@
+{
+  "schema": "academic-blocks-v1",
+  "execution": "sequential",
+  "workers": 1,
+  "python": "3.11.9",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "purpose": "academic_local_400",
+  "official_external_tournament": false,
+  "complete_blocks": 0,
+  "blocks": [
+    {
+      "seed": 100,
+      "population": 400,
+      "rotations": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "exposure_by_faction": {
+        "EquipoD": [
+          "D",
+          "C",
+          "B",
+          "A"
+        ],
+        "EquipoC": [
+          "C",
+          "B",
+          "A",
+          "D"
+        ],
+        "EquipoA": [
+          "A",
+          "D",
+          "C",
+          "B"
+        ],
+        "EquipoB": [
+          "B",
+          "A",
+          "D",
+          "C"
+        ]
+      },
+      "status": "incomplete",
+      "incomplete_matches": 4,
+      "final_local_standings": null,
+      "matches": [
+        {
+          "schema": "academic-evaluation-v1",
+          "seed": 100,
+          "rotacion": 0,
+          "population": 400,
+          "composition_by_letter": {
+            "A": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            },
+            "B": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            },
+            "C": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            },
+            "D": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            }
+          },
+          "purpose": "academic_local_400",
+          "official_external_tournament": false,
+          "initial_world_sha256": "c98d083742959b55b9edf948e0712e2fcfff8755ab7da9ca68ebe00b3d859933",
+          "source_sha256": {
+            "simulador.py": "2aa657f10d10a42e67d3b27bd60d3fa6c77f1dbc4cdb731cd4e58d6b311237ec",
+            "equipo_base.py": "83213e64ad6513562c1053b0b03a2f36d869bf31d71d80e199b2cef867190987",
+            "equipoA.py": "ebec06d1c58637a348231993f0b7b624b16e92286c08d7a930574d265a63b633",
+            "equipoB.py": "2d97fe55418674ee43ee12417a4bfcc5fd235a0ad6e13469f4602c47681689ce",
+            "equipoC.py": "0f9f9af331f131f7656c1435508818dd5e76de2661b57adf064f8b5fcbb3f961",
+            "equipoD.py": "f042b74dd6ff64e744cb367aad1a5047603429e02ac674d89701cdd5a137d7f3",
+            "benchmark_torneo.py": "55e865f6b8ca8d25c77cdf1cc021462666bd51f8d4745913178ad0391f8ad7b3",
+            "verification/populations.py": "4375fc52773865c7002ea938a7c705ad3ac4a3e0214988ca2ea830080de5a592",
+            "verification/lifecycle.py": "51006d24aea8d3534bc91f2e25a2c08dd03fbbcece7d25803113a7a1a4c6a048",
+            "verification/tournament.py": "e79b4104c7e460f652348afc1226366141349db35a9ebe26e3c2e882ac4a6109"
+          },
+          "max_ticks": 1200,
+          "ticks": 1200,
+          "fase_final": false,
+          "hielo_inicial": 738,
+          "hielo_restante": 78,
+          "live_rovers_by_letter": {
+            "A": 11,
+            "B": 8,
+            "C": 14,
+            "D": 8
+          },
+          "status": "incomplete",
+          "lifecycle": {
+            "complete": false,
+            "stop_reason": "safety_tick_limit",
+            "native_finished": false,
+            "final_phase": false,
+            "remaining_seconds": 30.0,
+            "required_final_seconds": 30.0,
+            "observed_final_updates": 0,
+            "observed_final_update_seconds": 0.0,
+            "events": [],
+            "native_hook": {
+              "letter": "D",
+              "unchanged": true,
+              "consuming_callbacks_by_letter": {
+                "D": 114
+              },
+              "frozen_consumption_ticks_by_letter": {
+                "D": 114
+              },
+              "note": "The original D-letter branch may continue before decrementing consumption. Rotations balance exposure; they do not remove this bias or native unit ordering."
+            }
+          },
+          "ranking": null,
+          "ranking_provisional": [
+            {
+              "letra": "D",
+              "nombre": "CUERVO",
+              "color": [
+                235,
+                55,
+                165
+              ],
+              "recursos": 173,
+              "bateria": 38277.5,
+              "ratio": 0.004519626412383254,
+              "activas": 30,
+              "muertas": 70,
+              "total": 100,
+              "faccion": "EquipoD",
+              "esquina": [
+                59,
+                44
+              ],
+              "caracter": "provisional"
+            },
+            {
+              "letra": "C",
+              "nombre": "COLMENA",
+              "color": [
+                245,
+                205,
+                30
+              ],
+              "recursos": 142,
+              "bateria": 33375.5,
+              "ratio": 0.004254617908345942,
+              "activas": 24,
+              "muertas": 76,
+              "total": 100,
+              "faccion": "EquipoC",
+              "esquina": [
+                0,
+                44
+              ],
+              "caracter": "provisional"
+            },
+            {
+              "letra": "A",
+              "nombre": "LA AGENCIA",
+              "color": [
+                255,
+                120,
+                25
+              ],
+              "recursos": 151,
+              "bateria": 44063.0,
+              "ratio": 0.0034269114676712888,
+              "activas": 29,
+              "muertas": 71,
+              "total": 100,
+              "faccion": "EquipoA",
+              "esquina": [
+                0,
+                0
+              ],
+              "caracter": "provisional"
+            },
+            {
+              "letra": "B",
+              "nombre": "RAVAGERS",
+              "color": [
+                55,
+                130,
+                255
+              ],
+              "recursos": 113,
+              "bateria": 52486.5,
+              "ratio": 0.0021529345641260133,
+              "activas": 29,
+              "muertas": 71,
+              "total": 100,
+              "faccion": "EquipoB",
+              "esquina": [
+                59,
+                0
+              ],
+              "caracter": "provisional"
+            }
+          ],
+          "por_nombre": {
+            "CUERVO": {
+              "faccion": "EquipoD",
+              "nombre": "CUERVO",
+              "letra": "D",
+              "esquina": [
+                59,
+                44
+              ],
+              "posicion": null,
+              "posicion_provisional": 1,
+              "ratio": 0.004519626412383254,
+              "recursos": 173,
+              "bateria": 38277.5,
+              "activas": 30,
+              "muertas": 70,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 41.47439925111636,
+                "p95_ms": 111.3196999867796,
+                "p99_ms": 175.95810002239887,
+                "max_ms": 277.9702999832807,
+                "ticks": 1200,
+                "comms": {
+                  "enviados": 10557,
+                  "bloqueados_filtro": 29868,
+                  "bloqueados_presion": 1038,
+                  "por_performativa": {
+                    "INFORM": 7472,
+                    "CFP": 1771,
+                    "PROPOSE": 333,
+                    "ACCEPT_PROPOSAL": 218,
+                    "REJECT_PROPOSAL": 49,
+                    "FAILURE": 350,
+                    "AGREE": 82,
+                    "REQUEST": 282
+                  },
+                  "por_ontologia": {
+                    "stealth-intel": 4683,
+                    "task-reservations": 1616,
+                    "cnp-dual": 2482,
+                    "policy-dissemination": 997,
+                    "rescue-ops": 547,
+                    "collective-governance": 232
+                  }
+                },
+                "cnp": {
+                  "cfp_hielo": 1066,
+                  "cfp_carrona": 433,
+                  "cfp_rescate": 222,
+                  "propose_recibidos": 291,
+                  "accept_enviados": 218,
+                  "reject_enviados": 49,
+                  "duplicados_evitados": 0
+                },
+                "tactica_previa": {
+                  "vetas_priorizadas": 290,
+                  "consumos_evitados": 0
+                },
+                "votaciones": 18,
+                "transiciones_fsm": 45
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 2510,
+                "total_fraction": 0.9296296296296296,
+                "cells_by_role": {
+                  "rover": 2508,
+                  "dron_explorador": 1565,
+                  "dron_recarga": 1011
+                },
+                "exclusive_explorer_cells": 2,
+                "first_discoveries_by_role": {
+                  "rover": 1292,
+                  "dron_explorador": 1218,
+                  "dron_recarga": 0
+                },
+                "observation_cell_visits": 8240292,
+                "redundancy_fraction": 0.9996953991436226,
+                "fresh_cells_30_ticks": 1692,
+                "mean_age_ticks": 196.38964143426296,
+                "p95_age_ticks": 918,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  1,
+                  "D_rec_0",
+                  1166
+                ],
+                "live": 30,
+                "adopted_latest": 3,
+                "unreached_latest_fraction": 0.9,
+                "versions": {
+                  "1:D_rec_0:525": 1,
+                  "1:D_rec_0:1087": 18,
+                  "1:D_rec_0:928": 1,
+                  "1:D_rec_0:402": 1,
+                  "1:D_rec_0:761": 2,
+                  "1:D_rec_0:600": 1,
+                  "1:D_rec_0:1034": 3,
+                  "1:D_rec_0:1166": 3
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 8,
+                    "latest": 0,
+                    "without_fresh_certificate": 5
+                  },
+                  "dron_explorador": {
+                    "live": 12,
+                    "latest": 0,
+                    "without_fresh_certificate": 0
+                  },
+                  "dron_recarga": {
+                    "live": 10,
+                    "latest": 3,
+                    "without_fresh_certificate": 0
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 85,
+                "transport": {
+                  "dedicated_attempts": 1353,
+                  "dedicated_api_true": 997,
+                  "dedicated_frame_energy": 997.0,
+                  "queries": 877,
+                  "certificate_frames": 2206,
+                  "attached_attempts": 1730,
+                  "attached_api_true": 1729,
+                  "attached_frame_energy": 1729.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            },
+            "COLMENA": {
+              "faccion": "EquipoC",
+              "nombre": "COLMENA",
+              "letra": "C",
+              "esquina": [
+                0,
+                44
+              ],
+              "posicion": null,
+              "posicion_provisional": 2,
+              "ratio": 0.004254617908345942,
+              "recursos": 142,
+              "bateria": 33375.5,
+              "activas": 24,
+              "muertas": 76,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 27.78022000044075,
+                "p95_ms": 79.32739998796023,
+                "p99_ms": 111.98960006731795,
+                "max_ms": 153.9116000130889,
+                "ticks": 1200,
+                "comms": {
+                  "enviados": 9465,
+                  "bloqueados_filtro": 41680,
+                  "lotes_emitidos": 317,
+                  "vetas_empaquetadas": 909,
+                  "por_performativa": {
+                    "CFP": 1742,
+                    "PROPOSE": 308,
+                    "ACCEPT_PROPOSAL": 213,
+                    "REJECT_PROPOSAL": 41,
+                    "INFORM": 6480,
+                    "FAILURE": 368,
+                    "AGREE": 61,
+                    "REQUEST": 252
+                  },
+                  "por_ontologia": {
+                    "cnp-bundle": 2412,
+                    "task-reservations": 1033,
+                    "ring-discovery": 4221,
+                    "rescue-triage": 503,
+                    "collective-governance": 255,
+                    "policy-dissemination": 1041
+                  }
+                },
+                "cnp": {
+                  "cfp_lote_enviados": 549,
+                  "cfp_rescate_enviados": 224,
+                  "cfp_restos_enviados": 916,
+                  "propose_recibidos": 260,
+                  "accept_enviados": 213,
+                  "reject_enviados": 41,
+                  "duplicados_evitados": 0
+                },
+                "votaciones": 18,
+                "transiciones_fsm": 46
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 2499,
+                "total_fraction": 0.9255555555555556,
+                "cells_by_role": {
+                  "rover": 2490,
+                  "dron_explorador": 1158,
+                  "dron_recarga": 966
+                },
+                "exclusive_explorer_cells": 9,
+                "first_discoveries_by_role": {
+                  "rover": 1889,
+                  "dron_explorador": 606,
+                  "dron_recarga": 4
+                },
+                "observation_cell_visits": 6885145,
+                "redundancy_fraction": 0.9996370446809762,
+                "fresh_cells_30_ticks": 1113,
+                "mean_age_ticks": 292.06722689075633,
+                "p95_age_ticks": 928,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  8,
+                  "C_rec_0",
+                  1140
+                ],
+                "live": 24,
+                "adopted_latest": 6,
+                "unreached_latest_fraction": 0.75,
+                "versions": {
+                  "1:C_expl_0:424": 1,
+                  "8:C_rec_0:1140": 6,
+                  "8:C_rec_0:585": 1,
+                  "8:C_rec_0:852": 2,
+                  "8:C_rec_0:691": 1,
+                  "8:C_rec_0:532": 2,
+                  "8:C_rec_0:638": 2,
+                  "1:C_expl_0:256": 1,
+                  "8:C_rec_0:1087": 4,
+                  "1:C_expl_0:309": 1,
+                  "0:C_rover_0:40": 1,
+                  "8:C_rec_0:1034": 1,
+                  "8:C_rec_0:905": 1
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 14,
+                    "latest": 1,
+                    "without_fresh_certificate": 10
+                  },
+                  "dron_recarga": {
+                    "live": 10,
+                    "latest": 5,
+                    "without_fresh_certificate": 0
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 62,
+                "transport": {
+                  "dedicated_attempts": 1267,
+                  "dedicated_api_true": 1041,
+                  "dedicated_frame_energy": 1041.0,
+                  "queries": 782,
+                  "certificate_frames": 2119,
+                  "attached_attempts": 1634,
+                  "attached_api_true": 1634,
+                  "attached_frame_energy": 1634.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            },
+            "LA AGENCIA": {
+              "faccion": "EquipoA",
+              "nombre": "LA AGENCIA",
+              "letra": "A",
+              "esquina": [
+                0,
+                0
+              ],
+              "posicion": null,
+              "posicion_provisional": 3,
+              "ratio": 0.0034269114676712888,
+              "recursos": 151,
+              "bateria": 44063.0,
+              "activas": 29,
+              "muertas": 71,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 46.54905474996364,
+                "p95_ms": 114.01930002466543,
+                "p99_ms": 173.25870001513977,
+                "max_ms": 235.97150002751732,
+                "ticks": 1200,
+                "comms": {
+                  "enviados": 12603,
+                  "bloqueados_filtro": 36639,
+                  "por_performativa": {
+                    "CFP": 2247,
+                    "INFORM": 8684,
+                    "PROPOSE": 455,
+                    "ACCEPT_PROPOSAL": 288,
+                    "REJECT_PROPOSAL": 53,
+                    "FAILURE": 470,
+                    "AGREE": 87,
+                    "REQUEST": 319
+                  },
+                  "por_ontologia": {
+                    "cnp-task": 3165,
+                    "task-reservations": 1714,
+                    "resource-discovery": 5696,
+                    "rescue-ops": 648,
+                    "collective-governance": 306,
+                    "policy-dissemination": 1074
+                  }
+                },
+                "cnp": {
+                  "cfp_enviados": 2166,
+                  "propose_recibidos": 382,
+                  "accept_enviados": 288,
+                  "reject_enviados": 53,
+                  "duplicados_evitados": 0
+                },
+                "consensos": 13,
+                "transiciones_fsm": 48
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 2397,
+                "total_fraction": 0.8877777777777778,
+                "cells_by_role": {
+                  "rover": 2078,
+                  "dron_explorador": 2168,
+                  "dron_recarga": 959
+                },
+                "exclusive_explorer_cells": 319,
+                "first_discoveries_by_role": {
+                  "rover": 638,
+                  "dron_explorador": 1759,
+                  "dron_recarga": 0
+                },
+                "observation_cell_visits": 8667699,
+                "redundancy_fraction": 0.999723456017566,
+                "fresh_cells_30_ticks": 1805,
+                "mean_age_ticks": 40.797663746349606,
+                "p95_age_ticks": 118,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  9,
+                  "A_rec_0",
+                  1124
+                ],
+                "live": 29,
+                "adopted_latest": 16,
+                "unreached_latest_fraction": 0.4482758620689655,
+                "versions": {
+                  "9:A_rec_0:747": 2,
+                  "1:A_expl_0:387": 1,
+                  "9:A_rec_0:818": 1,
+                  "9:A_rec_0:1038": 3,
+                  "9:A_rec_0:595": 1,
+                  "9:A_rec_0:968": 5,
+                  "9:A_rec_0:1124": 16
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 11,
+                    "latest": 2,
+                    "without_fresh_certificate": 4
+                  },
+                  "dron_explorador": {
+                    "live": 8,
+                    "latest": 7,
+                    "without_fresh_certificate": 0
+                  },
+                  "dron_recarga": {
+                    "live": 10,
+                    "latest": 7,
+                    "without_fresh_certificate": 0
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 58,
+                "transport": {
+                  "dedicated_attempts": 1418,
+                  "dedicated_api_true": 1074,
+                  "dedicated_frame_energy": 1074.0,
+                  "queries": 921,
+                  "certificate_frames": 2803,
+                  "attached_attempts": 2306,
+                  "attached_api_true": 2306,
+                  "attached_frame_energy": 2306.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            },
+            "RAVAGERS": {
+              "faccion": "EquipoB",
+              "nombre": "RAVAGERS",
+              "letra": "B",
+              "esquina": [
+                59,
+                0
+              ],
+              "posicion": null,
+              "posicion_provisional": 4,
+              "ratio": 0.0021529345641260133,
+              "recursos": 113,
+              "bateria": 52486.5,
+              "activas": 29,
+              "muertas": 71,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 55.13681108321786,
+                "p95_ms": 123.5122999860323,
+                "p99_ms": 167.08999998081708,
+                "max_ms": 218.35160002228804,
+                "mensajes": 17874,
+                "cnp": {
+                  "cfp_enviados": 6314,
+                  "propose_recibidos": 633,
+                  "accept_enviados": 498,
+                  "reject_enviados": 68,
+                  "duplicados_evitados": 0
+                },
+                "transiciones_fsm": 42,
+                "votaciones": 16
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 2095,
+                "total_fraction": 0.7759259259259259,
+                "cells_by_role": {
+                  "rover": 2058,
+                  "dron_explorador": 1576,
+                  "dron_recarga": 846
+                },
+                "exclusive_explorer_cells": 37,
+                "first_discoveries_by_role": {
+                  "rover": 810,
+                  "dron_explorador": 1285,
+                  "dron_recarga": 0
+                },
+                "observation_cell_visits": 10200433,
+                "redundancy_fraction": 0.9997946165618655,
+                "fresh_cells_30_ticks": 1421,
+                "mean_age_ticks": 139.07207637231502,
+                "p95_age_ticks": 868,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  4,
+                  "B_rec_0",
+                  1117
+                ],
+                "live": 29,
+                "adopted_latest": 18,
+                "unreached_latest_fraction": 0.3793103448275862,
+                "versions": {
+                  "4:B_rec_0:1117": 18,
+                  "4:B_rec_0:273": 1,
+                  "4:B_rec_0:662": 1,
+                  "4:B_rec_0:502": 1,
+                  "4:B_rec_0:832": 2,
+                  "4:B_rec_0:1064": 4,
+                  "4:B_rec_0:1011": 1,
+                  "4:B_rec_0:958": 1
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 8,
+                    "latest": 3,
+                    "without_fresh_certificate": 3
+                  },
+                  "dron_explorador": {
+                    "live": 11,
+                    "latest": 8,
+                    "without_fresh_certificate": 0
+                  },
+                  "dron_recarga": {
+                    "live": 10,
+                    "latest": 7,
+                    "without_fresh_certificate": 0
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 95,
+                "transport": {
+                  "dedicated_attempts": 1530,
+                  "dedicated_api_true": 1002,
+                  "dedicated_frame_energy": 1002.0,
+                  "queries": 1029,
+                  "certificate_frames": 4018,
+                  "attached_attempts": 3517,
+                  "attached_api_true": 3505,
+                  "attached_frame_energy": 3505.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            }
+          },
+          "latency": {
+            "threshold_ms": 40,
+            "metric": "observed_internal_team_tick_max_ms",
+            "all_four_observed_maxima_below_threshold": false,
+            "certified": false,
+            "note": "P12 pending; instrumentation and host load affect observations."
+          }
+        },
+        {
+          "schema": "academic-evaluation-v1",
+          "seed": 100,
+          "rotacion": 1,
+          "population": 400,
+          "composition_by_letter": {
+            "A": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            },
+            "B": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            },
+            "C": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            },
+            "D": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            }
+          },
+          "purpose": "academic_local_400",
+          "official_external_tournament": false,
+          "initial_world_sha256": "c98d083742959b55b9edf948e0712e2fcfff8755ab7da9ca68ebe00b3d859933",
+          "source_sha256": {
+            "simulador.py": "2aa657f10d10a42e67d3b27bd60d3fa6c77f1dbc4cdb731cd4e58d6b311237ec",
+            "equipo_base.py": "83213e64ad6513562c1053b0b03a2f36d869bf31d71d80e199b2cef867190987",
+            "equipoA.py": "ebec06d1c58637a348231993f0b7b624b16e92286c08d7a930574d265a63b633",
+            "equipoB.py": "2d97fe55418674ee43ee12417a4bfcc5fd235a0ad6e13469f4602c47681689ce",
+            "equipoC.py": "0f9f9af331f131f7656c1435508818dd5e76de2661b57adf064f8b5fcbb3f961",
+            "equipoD.py": "f042b74dd6ff64e744cb367aad1a5047603429e02ac674d89701cdd5a137d7f3",
+            "benchmark_torneo.py": "55e865f6b8ca8d25c77cdf1cc021462666bd51f8d4745913178ad0391f8ad7b3",
+            "verification/populations.py": "4375fc52773865c7002ea938a7c705ad3ac4a3e0214988ca2ea830080de5a592",
+            "verification/lifecycle.py": "51006d24aea8d3534bc91f2e25a2c08dd03fbbcece7d25803113a7a1a4c6a048",
+            "verification/tournament.py": "e79b4104c7e460f652348afc1226366141349db35a9ebe26e3c2e882ac4a6109"
+          },
+          "max_ticks": 1200,
+          "ticks": 1200,
+          "fase_final": false,
+          "hielo_inicial": 738,
+          "hielo_restante": 102,
+          "live_rovers_by_letter": {
+            "A": 12,
+            "B": 10,
+            "C": 17,
+            "D": 27
+          },
+          "status": "incomplete",
+          "lifecycle": {
+            "complete": false,
+            "stop_reason": "safety_tick_limit",
+            "native_finished": false,
+            "final_phase": false,
+            "remaining_seconds": 30.0,
+            "required_final_seconds": 30.0,
+            "observed_final_updates": 0,
+            "observed_final_update_seconds": 0.0,
+            "events": [],
+            "native_hook": {
+              "letter": "D",
+              "unchanged": true,
+              "consuming_callbacks_by_letter": {
+                "D": 7069
+              },
+              "frozen_consumption_ticks_by_letter": {
+                "D": 7060
+              },
+              "note": "The original D-letter branch may continue before decrementing consumption. Rotations balance exposure; they do not remove this bias or native unit ordering."
+            }
+          },
+          "ranking": null,
+          "ranking_provisional": [
+            {
+              "letra": "D",
+              "nombre": "LA AGENCIA",
+              "color": [
+                235,
+                55,
+                165
+              ],
+              "recursos": 147,
+              "bateria": 31998.0,
+              "ratio": 0.004594037127320458,
+              "activas": 43,
+              "muertas": 57,
+              "total": 100,
+              "faccion": "EquipoA",
+              "esquina": [
+                59,
+                44
+              ],
+              "caracter": "provisional"
+            },
+            {
+              "letra": "C",
+              "nombre": "CUERVO",
+              "color": [
+                245,
+                205,
+                30
+              ],
+              "recursos": 152,
+              "bateria": 38313.0,
+              "ratio": 0.003967321796779161,
+              "activas": 26,
+              "muertas": 74,
+              "total": 100,
+              "faccion": "EquipoD",
+              "esquina": [
+                0,
+                44
+              ],
+              "caracter": "provisional"
+            },
+            {
+              "letra": "A",
+              "nombre": "RAVAGERS",
+              "color": [
+                255,
+                120,
+                25
+              ],
+              "recursos": 121,
+              "bateria": 45688.0,
+              "ratio": 0.002648397828751532,
+              "activas": 28,
+              "muertas": 72,
+              "total": 100,
+              "faccion": "EquipoB",
+              "esquina": [
+                0,
+                0
+              ],
+              "caracter": "provisional"
+            },
+            {
+              "letra": "B",
+              "nombre": "COLMENA",
+              "color": [
+                55,
+                130,
+                255
+              ],
+              "recursos": 127,
+              "bateria": 54572.5,
+              "ratio": 0.002327179440194237,
+              "activas": 42,
+              "muertas": 58,
+              "total": 100,
+              "faccion": "EquipoC",
+              "esquina": [
+                59,
+                0
+              ],
+              "caracter": "provisional"
+            }
+          ],
+          "por_nombre": {
+            "LA AGENCIA": {
+              "faccion": "EquipoA",
+              "nombre": "LA AGENCIA",
+              "letra": "D",
+              "esquina": [
+                59,
+                44
+              ],
+              "posicion": null,
+              "posicion_provisional": 1,
+              "ratio": 0.004594037127320458,
+              "recursos": 147,
+              "bateria": 31998.0,
+              "activas": 43,
+              "muertas": 57,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 35.062527083434055,
+                "p95_ms": 118.18139999377308,
+                "p99_ms": 174.19159999553813,
+                "max_ms": 253.35349998204038,
+                "ticks": 1200,
+                "comms": {
+                  "enviados": 9683,
+                  "bloqueados_filtro": 21739,
+                  "por_performativa": {
+                    "INFORM": 6646,
+                    "CFP": 1819,
+                    "PROPOSE": 348,
+                    "ACCEPT_PROPOSAL": 209,
+                    "REJECT_PROPOSAL": 55,
+                    "FAILURE": 308,
+                    "AGREE": 73,
+                    "REQUEST": 225
+                  },
+                  "por_ontologia": {
+                    "resource-discovery": 3991,
+                    "task-reservations": 1466,
+                    "cnp-task": 2456,
+                    "rescue-ops": 430,
+                    "policy-dissemination": 959,
+                    "collective-governance": 381
+                  }
+                },
+                "cnp": {
+                  "cfp_enviados": 1712,
+                  "propose_recibidos": 276,
+                  "accept_enviados": 209,
+                  "reject_enviados": 55,
+                  "duplicados_evitados": 0
+                },
+                "consensos": 15,
+                "transiciones_fsm": 47
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 2249,
+                "total_fraction": 0.832962962962963,
+                "cells_by_role": {
+                  "rover": 2014,
+                  "dron_explorador": 2076,
+                  "dron_recarga": 891
+                },
+                "exclusive_explorer_cells": 235,
+                "first_discoveries_by_role": {
+                  "rover": 500,
+                  "dron_explorador": 1749,
+                  "dron_recarga": 0
+                },
+                "observation_cell_visits": 8069736,
+                "redundancy_fraction": 0.9997213043896356,
+                "fresh_cells_30_ticks": 1743,
+                "mean_age_ticks": 75.8297020898177,
+                "p95_age_ticks": 420,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  2,
+                  "D_rec_0",
+                  1124
+                ],
+                "live": 43,
+                "adopted_latest": 10,
+                "unreached_latest_fraction": 0.7674418604651163,
+                "versions": {
+                  "2:D_rec_0:1124": 10,
+                  "2:D_rec_0:679": 2,
+                  "2:D_rec_0:964": 4,
+                  "2:D_rec_0:1045": 10,
+                  "2:D_rec_0:894": 11,
+                  "2:D_rec_0:539": 1,
+                  "2:D_rec_0:259": 1,
+                  "2:D_rec_0:609": 1,
+                  "2:D_rec_0:469": 1,
+                  "2:D_rec_0:749": 1,
+                  "2:D_rec_0:329": 1
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 27,
+                    "latest": 3,
+                    "without_fresh_certificate": 8
+                  },
+                  "dron_explorador": {
+                    "live": 6,
+                    "latest": 3,
+                    "without_fresh_certificate": 0
+                  },
+                  "dron_recarga": {
+                    "live": 10,
+                    "latest": 4,
+                    "without_fresh_certificate": 0
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 178,
+                "transport": {
+                  "dedicated_attempts": 1195,
+                  "dedicated_api_true": 959,
+                  "dedicated_frame_energy": 959.0,
+                  "queries": 745,
+                  "certificate_frames": 2255,
+                  "attached_attempts": 1805,
+                  "attached_api_true": 1804,
+                  "attached_frame_energy": 1804.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            },
+            "CUERVO": {
+              "faccion": "EquipoD",
+              "nombre": "CUERVO",
+              "letra": "C",
+              "esquina": [
+                0,
+                44
+              ],
+              "posicion": null,
+              "posicion_provisional": 2,
+              "ratio": 0.003967321796779161,
+              "recursos": 152,
+              "bateria": 38313.0,
+              "activas": 26,
+              "muertas": 74,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 41.063727667454565,
+                "p95_ms": 110.9477000136394,
+                "p99_ms": 140.4493999798433,
+                "max_ms": 162.76620003918651,
+                "ticks": 1200,
+                "comms": {
+                  "enviados": 10432,
+                  "bloqueados_filtro": 32262,
+                  "bloqueados_presion": 3436,
+                  "por_performativa": {
+                    "CFP": 2195,
+                    "PROPOSE": 351,
+                    "ACCEPT_PROPOSAL": 239,
+                    "REJECT_PROPOSAL": 47,
+                    "INFORM": 6825,
+                    "FAILURE": 411,
+                    "AGREE": 78,
+                    "REQUEST": 286
+                  },
+                  "por_ontologia": {
+                    "cnp-dual": 2956,
+                    "task-reservations": 1183,
+                    "stealth-intel": 4342,
+                    "collective-governance": 271,
+                    "policy-dissemination": 1097,
+                    "rescue-ops": 583
+                  }
+                },
+                "cnp": {
+                  "cfp_hielo": 1323,
+                  "cfp_carrona": 613,
+                  "cfp_rescate": 204,
+                  "propose_recibidos": 305,
+                  "accept_enviados": 239,
+                  "reject_enviados": 47,
+                  "duplicados_evitados": 0
+                },
+                "tactica_previa": {
+                  "vetas_priorizadas": 179,
+                  "consumos_evitados": 0
+                },
+                "votaciones": 21,
+                "transiciones_fsm": 43
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 2231,
+                "total_fraction": 0.8262962962962963,
+                "cells_by_role": {
+                  "rover": 2091,
+                  "dron_explorador": 1727,
+                  "dron_recarga": 828
+                },
+                "exclusive_explorer_cells": 140,
+                "first_discoveries_by_role": {
+                  "rover": 791,
+                  "dron_explorador": 1440,
+                  "dron_recarga": 0
+                },
+                "observation_cell_visits": 8176051,
+                "redundancy_fraction": 0.99972712988214,
+                "fresh_cells_30_ticks": 1134,
+                "mean_age_ticks": 160.77274764679515,
+                "p95_age_ticks": 520,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  3,
+                  "C_rec_0",
+                  1176
+                ],
+                "live": 26,
+                "adopted_latest": 3,
+                "unreached_latest_fraction": 0.8846153846153846,
+                "versions": {
+                  "3:C_rec_0:487": 1,
+                  "3:C_rec_0:646": 2,
+                  "3:C_rec_0:1123": 5,
+                  "3:C_rec_0:364": 5,
+                  "3:C_rec_0:311": 1,
+                  "3:C_rec_0:964": 2,
+                  "3:C_rec_0:434": 2,
+                  "3:C_rec_0:540": 2,
+                  "3:C_rec_0:258": 1,
+                  "3:C_rec_0:1176": 3,
+                  "3:C_rec_0:1070": 1,
+                  "3:C_rec_0:911": 1
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 17,
+                    "latest": 0,
+                    "without_fresh_certificate": 14
+                  },
+                  "dron_recarga": {
+                    "live": 9,
+                    "latest": 3,
+                    "without_fresh_certificate": 0
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 52,
+                "transport": {
+                  "dedicated_attempts": 1357,
+                  "dedicated_api_true": 1097,
+                  "dedicated_frame_energy": 1097.0,
+                  "queries": 786,
+                  "certificate_frames": 2834,
+                  "attached_attempts": 2263,
+                  "attached_api_true": 2263,
+                  "attached_frame_energy": 2263.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            },
+            "RAVAGERS": {
+              "faccion": "EquipoB",
+              "nombre": "RAVAGERS",
+              "letra": "A",
+              "esquina": [
+                0,
+                0
+              ],
+              "posicion": null,
+              "posicion_provisional": 3,
+              "ratio": 0.002648397828751532,
+              "recursos": 121,
+              "bateria": 45688.0,
+              "activas": 28,
+              "muertas": 72,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 45.440224916577186,
+                "p95_ms": 107.9977000481449,
+                "p99_ms": 162.69159998046234,
+                "max_ms": 209.2893999797525,
+                "mensajes": 15970,
+                "cnp": {
+                  "cfp_enviados": 5787,
+                  "propose_recibidos": 615,
+                  "accept_enviados": 485,
+                  "reject_enviados": 82,
+                  "duplicados_evitados": 0
+                },
+                "transiciones_fsm": 49,
+                "votaciones": 17
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 1816,
+                "total_fraction": 0.6725925925925926,
+                "cells_by_role": {
+                  "rover": 1658,
+                  "dron_explorador": 1589,
+                  "dron_recarga": 1051
+                },
+                "exclusive_explorer_cells": 158,
+                "first_discoveries_by_role": {
+                  "rover": 562,
+                  "dron_explorador": 1254,
+                  "dron_recarga": 0
+                },
+                "observation_cell_visits": 8732897,
+                "redundancy_fraction": 0.9997920506791732,
+                "fresh_cells_30_ticks": 1266,
+                "mean_age_ticks": 114.85352422907489,
+                "p95_age_ticks": 1021,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  7,
+                  "A_rec_1",
+                  1165
+                ],
+                "live": 28,
+                "adopted_latest": 11,
+                "unreached_latest_fraction": 0.6071428571428571,
+                "versions": {
+                  "7:A_rec_1:1165": 11,
+                  "7:A_rec_1:1112": 4,
+                  "3:A_rover_1:272": 5,
+                  "7:A_rec_1:1006": 3,
+                  "7:A_rec_1:1059": 4,
+                  "7:A_rec_1:900": 1
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 12,
+                    "latest": 3,
+                    "without_fresh_certificate": 5
+                  },
+                  "dron_explorador": {
+                    "live": 7,
+                    "latest": 5,
+                    "without_fresh_certificate": 0
+                  },
+                  "dron_recarga": {
+                    "live": 9,
+                    "latest": 3,
+                    "without_fresh_certificate": 0
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 100,
+                "transport": {
+                  "dedicated_attempts": 1351,
+                  "dedicated_api_true": 996,
+                  "dedicated_frame_energy": 996.0,
+                  "queries": 826,
+                  "certificate_frames": 4282,
+                  "attached_attempts": 3757,
+                  "attached_api_true": 3753,
+                  "attached_frame_energy": 3753.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            },
+            "COLMENA": {
+              "faccion": "EquipoC",
+              "nombre": "COLMENA",
+              "letra": "B",
+              "esquina": [
+                59,
+                0
+              ],
+              "posicion": null,
+              "posicion_provisional": 4,
+              "ratio": 0.002327179440194237,
+              "recursos": 127,
+              "bateria": 54572.5,
+              "activas": 42,
+              "muertas": 58,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 37.279278332850176,
+                "p95_ms": 90.58139998523984,
+                "p99_ms": 123.44160001521232,
+                "max_ms": 180.52850000822218,
+                "ticks": 1200,
+                "comms": {
+                  "enviados": 13463,
+                  "bloqueados_filtro": 83618,
+                  "lotes_emitidos": 441,
+                  "vetas_empaquetadas": 1319,
+                  "por_performativa": {
+                    "CFP": 3151,
+                    "INFORM": 8566,
+                    "PROPOSE": 465,
+                    "ACCEPT_PROPOSAL": 316,
+                    "REJECT_PROPOSAL": 71,
+                    "FAILURE": 486,
+                    "AGREE": 89,
+                    "REQUEST": 319
+                  },
+                  "por_ontologia": {
+                    "cnp-bundle": 4205,
+                    "task-reservations": 1324,
+                    "ring-discovery": 5714,
+                    "rescue-triage": 642,
+                    "collective-governance": 255,
+                    "policy-dissemination": 1323
+                  }
+                },
+                "cnp": {
+                  "cfp_lote_enviados": 717,
+                  "cfp_rescate_enviados": 248,
+                  "cfp_restos_enviados": 2133,
+                  "propose_recibidos": 412,
+                  "accept_enviados": 316,
+                  "reject_enviados": 71,
+                  "duplicados_evitados": 0
+                },
+                "votaciones": 13,
+                "transiciones_fsm": 47
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 2580,
+                "total_fraction": 0.9555555555555556,
+                "cells_by_role": {
+                  "rover": 2571,
+                  "dron_explorador": 1220,
+                  "dron_recarga": 1201
+                },
+                "exclusive_explorer_cells": 2,
+                "first_discoveries_by_role": {
+                  "rover": 1971,
+                  "dron_explorador": 601,
+                  "dron_recarga": 8
+                },
+                "observation_cell_visits": 11830276,
+                "redundancy_fraction": 0.9997819154853191,
+                "fresh_cells_30_ticks": 1792,
+                "mean_age_ticks": 160.09573643410852,
+                "p95_age_ticks": 858,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  4,
+                  "B_rec_0",
+                  1124
+                ],
+                "live": 42,
+                "adopted_latest": 16,
+                "unreached_latest_fraction": 0.6190476190476191,
+                "versions": {
+                  "4:B_rec_0:1124": 16,
+                  "4:B_rec_0:1018": 6,
+                  "4:B_rec_0:1071": 13,
+                  "4:B_rec_0:839": 1,
+                  "4:B_rec_0:896": 6
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 10,
+                    "latest": 5,
+                    "without_fresh_certificate": 0
+                  },
+                  "dron_explorador": {
+                    "live": 22,
+                    "latest": 7,
+                    "without_fresh_certificate": 0
+                  },
+                  "dron_recarga": {
+                    "live": 10,
+                    "latest": 4,
+                    "without_fresh_certificate": 0
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 70,
+                "transport": {
+                  "dedicated_attempts": 1792,
+                  "dedicated_api_true": 1323,
+                  "dedicated_frame_energy": 1323.0,
+                  "queries": 1173,
+                  "certificate_frames": 3454,
+                  "attached_attempts": 2835,
+                  "attached_api_true": 2822,
+                  "attached_frame_energy": 2822.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            }
+          },
+          "latency": {
+            "threshold_ms": 40,
+            "metric": "observed_internal_team_tick_max_ms",
+            "all_four_observed_maxima_below_threshold": false,
+            "certified": false,
+            "note": "P12 pending; instrumentation and host load affect observations."
+          }
+        },
+        {
+          "schema": "academic-evaluation-v1",
+          "seed": 100,
+          "rotacion": 2,
+          "population": 400,
+          "composition_by_letter": {
+            "A": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            },
+            "B": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            },
+            "C": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            },
+            "D": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            }
+          },
+          "purpose": "academic_local_400",
+          "official_external_tournament": false,
+          "initial_world_sha256": "c98d083742959b55b9edf948e0712e2fcfff8755ab7da9ca68ebe00b3d859933",
+          "source_sha256": {
+            "simulador.py": "2aa657f10d10a42e67d3b27bd60d3fa6c77f1dbc4cdb731cd4e58d6b311237ec",
+            "equipo_base.py": "83213e64ad6513562c1053b0b03a2f36d869bf31d71d80e199b2cef867190987",
+            "equipoA.py": "ebec06d1c58637a348231993f0b7b624b16e92286c08d7a930574d265a63b633",
+            "equipoB.py": "2d97fe55418674ee43ee12417a4bfcc5fd235a0ad6e13469f4602c47681689ce",
+            "equipoC.py": "0f9f9af331f131f7656c1435508818dd5e76de2661b57adf064f8b5fcbb3f961",
+            "equipoD.py": "f042b74dd6ff64e744cb367aad1a5047603429e02ac674d89701cdd5a137d7f3",
+            "benchmark_torneo.py": "55e865f6b8ca8d25c77cdf1cc021462666bd51f8d4745913178ad0391f8ad7b3",
+            "verification/populations.py": "4375fc52773865c7002ea938a7c705ad3ac4a3e0214988ca2ea830080de5a592",
+            "verification/lifecycle.py": "51006d24aea8d3534bc91f2e25a2c08dd03fbbcece7d25803113a7a1a4c6a048",
+            "verification/tournament.py": "e79b4104c7e460f652348afc1226366141349db35a9ebe26e3c2e882ac4a6109"
+          },
+          "max_ticks": 1200,
+          "ticks": 1200,
+          "fase_final": false,
+          "hielo_inicial": 738,
+          "hielo_restante": 105,
+          "live_rovers_by_letter": {
+            "A": 12,
+            "B": 15,
+            "C": 11,
+            "D": 34
+          },
+          "status": "incomplete",
+          "lifecycle": {
+            "complete": false,
+            "stop_reason": "safety_tick_limit",
+            "native_finished": false,
+            "final_phase": false,
+            "remaining_seconds": 30.0,
+            "required_final_seconds": 30.0,
+            "observed_final_updates": 0,
+            "observed_final_update_seconds": 0.0,
+            "events": [],
+            "native_hook": {
+              "letter": "D",
+              "unchanged": true,
+              "consuming_callbacks_by_letter": {
+                "D": 11990
+              },
+              "frozen_consumption_ticks_by_letter": {
+                "D": 11987
+              },
+              "note": "The original D-letter branch may continue before decrementing consumption. Rotations balance exposure; they do not remove this bias or native unit ordering."
+            }
+          },
+          "ranking": null,
+          "ranking_provisional": [
+            {
+              "letra": "D",
+              "nombre": "RAVAGERS",
+              "color": [
+                235,
+                55,
+                165
+              ],
+              "recursos": 104,
+              "bateria": 26871.5,
+              "ratio": 0.0038702714772156374,
+              "activas": 49,
+              "muertas": 51,
+              "total": 100,
+              "faccion": "EquipoB",
+              "esquina": [
+                59,
+                44
+              ],
+              "caracter": "provisional"
+            },
+            {
+              "letra": "C",
+              "nombre": "LA AGENCIA",
+              "color": [
+                245,
+                205,
+                30
+              ],
+              "recursos": 159,
+              "bateria": 41316.0,
+              "ratio": 0.003848388033691548,
+              "activas": 21,
+              "muertas": 79,
+              "total": 100,
+              "faccion": "EquipoA",
+              "esquina": [
+                0,
+                44
+              ],
+              "caracter": "provisional"
+            },
+            {
+              "letra": "A",
+              "nombre": "COLMENA",
+              "color": [
+                255,
+                120,
+                25
+              ],
+              "recursos": 140,
+              "bateria": 44725.0,
+              "ratio": 0.0031302403577417553,
+              "activas": 32,
+              "muertas": 68,
+              "total": 100,
+              "faccion": "EquipoC",
+              "esquina": [
+                0,
+                0
+              ],
+              "caracter": "provisional"
+            },
+            {
+              "letra": "B",
+              "nombre": "CUERVO",
+              "color": [
+                55,
+                130,
+                255
+              ],
+              "recursos": 141,
+              "bateria": 48895.0,
+              "ratio": 0.002883730442785561,
+              "activas": 42,
+              "muertas": 58,
+              "total": 100,
+              "faccion": "EquipoD",
+              "esquina": [
+                59,
+                0
+              ],
+              "caracter": "provisional"
+            }
+          ],
+          "por_nombre": {
+            "RAVAGERS": {
+              "faccion": "EquipoB",
+              "nombre": "RAVAGERS",
+              "letra": "D",
+              "esquina": [
+                59,
+                44
+              ],
+              "posicion": null,
+              "posicion_provisional": 1,
+              "ratio": 0.0038702714772156374,
+              "recursos": 104,
+              "bateria": 26871.5,
+              "activas": 49,
+              "muertas": 51,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 25.77589000030154,
+                "p95_ms": 94.13979999953881,
+                "p99_ms": 186.1791999763227,
+                "max_ms": 280.15800000866875,
+                "mensajes": 7598,
+                "cnp": {
+                  "cfp_enviados": 1965,
+                  "propose_recibidos": 229,
+                  "accept_enviados": 156,
+                  "reject_enviados": 37,
+                  "duplicados_evitados": 0
+                },
+                "transiciones_fsm": 44,
+                "votaciones": 18
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 1872,
+                "total_fraction": 0.6933333333333334,
+                "cells_by_role": {
+                  "rover": 1789,
+                  "dron_explorador": 1719,
+                  "dron_recarga": 945
+                },
+                "exclusive_explorer_cells": 70,
+                "first_discoveries_by_role": {
+                  "rover": 437,
+                  "dron_explorador": 1422,
+                  "dron_recarga": 13
+                },
+                "observation_cell_visits": 7480615,
+                "redundancy_fraction": 0.9997497531954258,
+                "fresh_cells_30_ticks": 1317,
+                "mean_age_ticks": 136.92628205128204,
+                "p95_age_ticks": 845,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  11,
+                  "D_rec_0",
+                  1144
+                ],
+                "live": 49,
+                "adopted_latest": 8,
+                "unreached_latest_fraction": 0.8367346938775511,
+                "versions": {
+                  "11:D_rec_0:1144": 8,
+                  "0:D_rover_0:46": 6,
+                  "11:D_rec_0:826": 3,
+                  "1:D_expl_0:241": 2,
+                  "1:D_expl_0:494": 2,
+                  "1:D_expl_0:125": 8,
+                  "1:D_expl_0:188": 4,
+                  "1:D_expl_0:611": 1,
+                  "11:D_rec_0:773": 2,
+                  "1:D_expl_0:555": 2,
+                  "1:D_expl_0:351": 3,
+                  "11:D_rec_0:1038": 3,
+                  "11:D_rec_0:985": 2,
+                  "11:D_rec_0:1091": 2,
+                  "11:D_rec_0:932": 1
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 34,
+                    "latest": 1,
+                    "without_fresh_certificate": 30
+                  },
+                  "dron_explorador": {
+                    "live": 5,
+                    "latest": 3,
+                    "without_fresh_certificate": 0
+                  },
+                  "dron_recarga": {
+                    "live": 10,
+                    "latest": 4,
+                    "without_fresh_certificate": 0
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 104,
+                "transport": {
+                  "dedicated_attempts": 1011,
+                  "dedicated_api_true": 766,
+                  "dedicated_frame_energy": 766.0,
+                  "queries": 639,
+                  "certificate_frames": 1436,
+                  "attached_attempts": 1064,
+                  "attached_api_true": 1062,
+                  "attached_frame_energy": 1062.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            },
+            "LA AGENCIA": {
+              "faccion": "EquipoA",
+              "nombre": "LA AGENCIA",
+              "letra": "C",
+              "esquina": [
+                0,
+                44
+              ],
+              "posicion": null,
+              "posicion_provisional": 2,
+              "ratio": 0.003848388033691548,
+              "recursos": 159,
+              "bateria": 41316.0,
+              "activas": 21,
+              "muertas": 79,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 33.2357872492139,
+                "p95_ms": 98.83390002505621,
+                "p99_ms": 147.19679999689106,
+                "max_ms": 266.2483999520191,
+                "ticks": 1200,
+                "comms": {
+                  "enviados": 12704,
+                  "bloqueados_filtro": 37500,
+                  "por_performativa": {
+                    "CFP": 2648,
+                    "PROPOSE": 482,
+                    "ACCEPT_PROPOSAL": 323,
+                    "REJECT_PROPOSAL": 73,
+                    "INFORM": 8340,
+                    "FAILURE": 456,
+                    "AGREE": 75,
+                    "REQUEST": 307
+                  },
+                  "por_ontologia": {
+                    "cnp-task": 3758,
+                    "task-reservations": 1663,
+                    "resource-discovery": 5853,
+                    "collective-governance": 127,
+                    "policy-dissemination": 710,
+                    "rescue-ops": 593
+                  }
+                },
+                "cnp": {
+                  "cfp_enviados": 2613,
+                  "propose_recibidos": 446,
+                  "accept_enviados": 323,
+                  "reject_enviados": 73,
+                  "duplicados_evitados": 0
+                },
+                "consensos": 5,
+                "transiciones_fsm": 47
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 2306,
+                "total_fraction": 0.8540740740740741,
+                "cells_by_role": {
+                  "rover": 2250,
+                  "dron_explorador": 2071,
+                  "dron_recarga": 1240
+                },
+                "exclusive_explorer_cells": 56,
+                "first_discoveries_by_role": {
+                  "rover": 582,
+                  "dron_explorador": 1724,
+                  "dron_recarga": 0
+                },
+                "observation_cell_visits": 8080384,
+                "redundancy_fraction": 0.9997146175231276,
+                "fresh_cells_30_ticks": 1575,
+                "mean_age_ticks": 83.59150043365135,
+                "p95_age_ticks": 522,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  1,
+                  "C_expl_0",
+                  436
+                ],
+                "live": 21,
+                "adopted_latest": 0,
+                "unreached_latest_fraction": 1.0,
+                "versions": {
+                  "1:C_expl_0:436": 19,
+                  "1:C_expl_0:285": 2
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 11,
+                    "latest": 0,
+                    "without_fresh_certificate": 11
+                  },
+                  "dron_explorador": {
+                    "live": 1,
+                    "latest": 0,
+                    "without_fresh_certificate": 1
+                  },
+                  "dron_recarga": {
+                    "live": 9,
+                    "latest": 0,
+                    "without_fresh_certificate": 9
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 348,
+                "transport": {
+                  "dedicated_attempts": 1211,
+                  "dedicated_api_true": 710,
+                  "dedicated_frame_energy": 710.0,
+                  "queries": 978,
+                  "certificate_frames": 2419,
+                  "attached_attempts": 2186,
+                  "attached_api_true": 2183,
+                  "attached_frame_energy": 2183.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            },
+            "COLMENA": {
+              "faccion": "EquipoC",
+              "nombre": "COLMENA",
+              "letra": "A",
+              "esquina": [
+                0,
+                0
+              ],
+              "posicion": null,
+              "posicion_provisional": 3,
+              "ratio": 0.0031302403577417553,
+              "recursos": 140,
+              "bateria": 44725.0,
+              "activas": 32,
+              "muertas": 68,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 24.603486333035107,
+                "p95_ms": 84.511199973349,
+                "p99_ms": 166.42559999309015,
+                "max_ms": 285.66419999697246,
+                "ticks": 1200,
+                "comms": {
+                  "enviados": 11461,
+                  "bloqueados_filtro": 36063,
+                  "lotes_emitidos": 432,
+                  "vetas_empaquetadas": 1382,
+                  "por_performativa": {
+                    "CFP": 2559,
+                    "INFORM": 7303,
+                    "PROPOSE": 432,
+                    "ACCEPT_PROPOSAL": 293,
+                    "REJECT_PROPOSAL": 68,
+                    "FAILURE": 446,
+                    "AGREE": 73,
+                    "REQUEST": 287
+                  },
+                  "por_ontologia": {
+                    "cnp-bundle": 3543,
+                    "task-reservations": 1195,
+                    "ring-discovery": 4867,
+                    "policy-dissemination": 1059,
+                    "rescue-triage": 577,
+                    "collective-governance": 220
+                  }
+                },
+                "cnp": {
+                  "cfp_lote_enviados": 858,
+                  "cfp_rescate_enviados": 189,
+                  "cfp_restos_enviados": 1464,
+                  "propose_recibidos": 389,
+                  "accept_enviados": 293,
+                  "reject_enviados": 68,
+                  "duplicados_evitados": 0
+                },
+                "votaciones": 14,
+                "transiciones_fsm": 45
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 2333,
+                "total_fraction": 0.8640740740740741,
+                "cells_by_role": {
+                  "rover": 2313,
+                  "dron_explorador": 1160,
+                  "dron_recarga": 1134
+                },
+                "exclusive_explorer_cells": 14,
+                "first_discoveries_by_role": {
+                  "rover": 1725,
+                  "dron_explorador": 602,
+                  "dron_recarga": 6
+                },
+                "observation_cell_visits": 9207541,
+                "redundancy_fraction": 0.9997466207318545,
+                "fresh_cells_30_ticks": 1569,
+                "mean_age_ticks": 172.88941277325333,
+                "p95_age_ticks": 718,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  9,
+                  "A_rec_0",
+                  1140
+                ],
+                "live": 32,
+                "adopted_latest": 10,
+                "unreached_latest_fraction": 0.6875,
+                "versions": {
+                  "3:A_expl_0:366": 5,
+                  "9:A_rec_0:785": 2,
+                  "3:A_expl_0:313": 1,
+                  "9:A_rec_0:593": 1,
+                  "9:A_rec_0:656": 1,
+                  "9:A_rec_0:981": 4,
+                  "none": 1,
+                  "9:A_rec_0:1140": 10,
+                  "9:A_rec_0:1034": 4,
+                  "9:A_rec_0:1087": 3
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 12,
+                    "latest": 0,
+                    "without_fresh_certificate": 11
+                  },
+                  "dron_explorador": {
+                    "live": 10,
+                    "latest": 5,
+                    "without_fresh_certificate": 0
+                  },
+                  "dron_recarga": {
+                    "live": 10,
+                    "latest": 5,
+                    "without_fresh_certificate": 0
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 77,
+                "transport": {
+                  "dedicated_attempts": 1442,
+                  "dedicated_api_true": 1059,
+                  "dedicated_frame_energy": 1059.0,
+                  "queries": 1018,
+                  "certificate_frames": 2328,
+                  "attached_attempts": 1904,
+                  "attached_api_true": 1904,
+                  "attached_frame_energy": 1904.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            },
+            "CUERVO": {
+              "faccion": "EquipoD",
+              "nombre": "CUERVO",
+              "letra": "B",
+              "esquina": [
+                59,
+                0
+              ],
+              "posicion": null,
+              "posicion_provisional": 4,
+              "ratio": 0.002883730442785561,
+              "recursos": 141,
+              "bateria": 48895.0,
+              "activas": 42,
+              "muertas": 58,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 37.96149458388148,
+                "p95_ms": 118.52089999592863,
+                "p99_ms": 156.3536000539898,
+                "max_ms": 236.4105000087875,
+                "ticks": 1200,
+                "comms": {
+                  "enviados": 10643,
+                  "bloqueados_filtro": 51489,
+                  "bloqueados_presion": 3179,
+                  "por_performativa": {
+                    "CFP": 2208,
+                    "INFORM": 7091,
+                    "PROPOSE": 323,
+                    "ACCEPT_PROPOSAL": 201,
+                    "REJECT_PROPOSAL": 44,
+                    "FAILURE": 395,
+                    "AGREE": 81,
+                    "REQUEST": 300
+                  },
+                  "por_ontologia": {
+                    "cnp-dual": 2842,
+                    "task-reservations": 1183,
+                    "stealth-intel": 4176,
+                    "rescue-ops": 604,
+                    "collective-governance": 372,
+                    "policy-dissemination": 1466
+                  }
+                },
+                "cnp": {
+                  "cfp_hielo": 1230,
+                  "cfp_carrona": 740,
+                  "cfp_rescate": 167,
+                  "propose_recibidos": 259,
+                  "accept_enviados": 201,
+                  "reject_enviados": 44,
+                  "duplicados_evitados": 0
+                },
+                "tactica_previa": {
+                  "vetas_priorizadas": 176,
+                  "consumos_evitados": 0
+                },
+                "votaciones": 20,
+                "transiciones_fsm": 41
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 2277,
+                "total_fraction": 0.8433333333333334,
+                "cells_by_role": {
+                  "rover": 2132,
+                  "dron_explorador": 1962,
+                  "dron_recarga": 1031
+                },
+                "exclusive_explorer_cells": 145,
+                "first_discoveries_by_role": {
+                  "rover": 808,
+                  "dron_explorador": 1469,
+                  "dron_recarga": 0
+                },
+                "observation_cell_visits": 11624021,
+                "redundancy_fraction": 0.9998041125355848,
+                "fresh_cells_30_ticks": 1289,
+                "mean_age_ticks": 108.65305226174792,
+                "p95_age_ticks": 380,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  2,
+                  "B_rec_1",
+                  1166
+                ],
+                "live": 42,
+                "adopted_latest": 12,
+                "unreached_latest_fraction": 0.7142857142857143,
+                "versions": {
+                  "2:B_rec_1:311": 2,
+                  "2:B_rec_1:186": 2,
+                  "2:B_rec_1:636": 2,
+                  "2:B_rec_1:901": 1,
+                  "2:B_rec_1:1060": 9,
+                  "2:B_rec_1:1113": 7,
+                  "2:B_rec_1:689": 2,
+                  "2:B_rec_1:742": 1,
+                  "2:B_rec_1:848": 1,
+                  "2:B_rec_1:239": 1,
+                  "2:B_rec_1:1166": 12,
+                  "2:B_rec_1:1007": 2
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 15,
+                    "latest": 0,
+                    "without_fresh_certificate": 10
+                  },
+                  "dron_explorador": {
+                    "live": 18,
+                    "latest": 9,
+                    "without_fresh_certificate": 0
+                  },
+                  "dron_recarga": {
+                    "live": 9,
+                    "latest": 3,
+                    "without_fresh_certificate": 0
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 59,
+                "transport": {
+                  "dedicated_attempts": 1779,
+                  "dedicated_api_true": 1466,
+                  "dedicated_frame_energy": 1466.0,
+                  "queries": 991,
+                  "certificate_frames": 2706,
+                  "attached_attempts": 1918,
+                  "attached_api_true": 1910,
+                  "attached_frame_energy": 1910.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            }
+          },
+          "latency": {
+            "threshold_ms": 40,
+            "metric": "observed_internal_team_tick_max_ms",
+            "all_four_observed_maxima_below_threshold": false,
+            "certified": false,
+            "note": "P12 pending; instrumentation and host load affect observations."
+          }
+        },
+        {
+          "schema": "academic-evaluation-v1",
+          "seed": 100,
+          "rotacion": 3,
+          "population": 400,
+          "composition_by_letter": {
+            "A": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            },
+            "B": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            },
+            "C": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            },
+            "D": {
+              "rover": 60,
+              "dron_explorador": 30,
+              "dron_recarga": 10
+            }
+          },
+          "purpose": "academic_local_400",
+          "official_external_tournament": false,
+          "initial_world_sha256": "c98d083742959b55b9edf948e0712e2fcfff8755ab7da9ca68ebe00b3d859933",
+          "source_sha256": {
+            "simulador.py": "2aa657f10d10a42e67d3b27bd60d3fa6c77f1dbc4cdb731cd4e58d6b311237ec",
+            "equipo_base.py": "83213e64ad6513562c1053b0b03a2f36d869bf31d71d80e199b2cef867190987",
+            "equipoA.py": "ebec06d1c58637a348231993f0b7b624b16e92286c08d7a930574d265a63b633",
+            "equipoB.py": "2d97fe55418674ee43ee12417a4bfcc5fd235a0ad6e13469f4602c47681689ce",
+            "equipoC.py": "0f9f9af331f131f7656c1435508818dd5e76de2661b57adf064f8b5fcbb3f961",
+            "equipoD.py": "f042b74dd6ff64e744cb367aad1a5047603429e02ac674d89701cdd5a137d7f3",
+            "benchmark_torneo.py": "55e865f6b8ca8d25c77cdf1cc021462666bd51f8d4745913178ad0391f8ad7b3",
+            "verification/populations.py": "4375fc52773865c7002ea938a7c705ad3ac4a3e0214988ca2ea830080de5a592",
+            "verification/lifecycle.py": "51006d24aea8d3534bc91f2e25a2c08dd03fbbcece7d25803113a7a1a4c6a048",
+            "verification/tournament.py": "e79b4104c7e460f652348afc1226366141349db35a9ebe26e3c2e882ac4a6109"
+          },
+          "max_ticks": 1200,
+          "ticks": 1200,
+          "fase_final": false,
+          "hielo_inicial": 738,
+          "hielo_restante": 149,
+          "live_rovers_by_letter": {
+            "A": 12,
+            "B": 11,
+            "C": 3,
+            "D": 23
+          },
+          "status": "incomplete",
+          "lifecycle": {
+            "complete": false,
+            "stop_reason": "safety_tick_limit",
+            "native_finished": false,
+            "final_phase": false,
+            "remaining_seconds": 30.0,
+            "required_final_seconds": 30.0,
+            "observed_final_updates": 0,
+            "observed_final_update_seconds": 0.0,
+            "events": [],
+            "native_hook": {
+              "letter": "D",
+              "unchanged": true,
+              "consuming_callbacks_by_letter": {
+                "D": 5943
+              },
+              "frozen_consumption_ticks_by_letter": {
+                "D": 5941
+              },
+              "note": "The original D-letter branch may continue before decrementing consumption. Rotations balance exposure; they do not remove this bias or native unit ordering."
+            }
+          },
+          "ranking": null,
+          "ranking_provisional": [
+            {
+              "letra": "A",
+              "nombre": "CUERVO",
+              "color": [
+                255,
+                120,
+                25
+              ],
+              "recursos": 165,
+              "bateria": 44736.0,
+              "ratio": 0.003688304721030043,
+              "activas": 30,
+              "muertas": 70,
+              "total": 100,
+              "faccion": "EquipoD",
+              "esquina": [
+                0,
+                0
+              ],
+              "caracter": "provisional"
+            },
+            {
+              "letra": "C",
+              "nombre": "RAVAGERS",
+              "color": [
+                245,
+                205,
+                30
+              ],
+              "recursos": 106,
+              "bateria": 37546.5,
+              "ratio": 0.0028231659408999507,
+              "activas": 14,
+              "muertas": 86,
+              "total": 100,
+              "faccion": "EquipoB",
+              "esquina": [
+                0,
+                44
+              ],
+              "caracter": "provisional"
+            },
+            {
+              "letra": "B",
+              "nombre": "LA AGENCIA",
+              "color": [
+                55,
+                130,
+                255
+              ],
+              "recursos": 119,
+              "bateria": 50405.0,
+              "ratio": 0.002360876897133221,
+              "activas": 35,
+              "muertas": 65,
+              "total": 100,
+              "faccion": "EquipoA",
+              "esquina": [
+                59,
+                0
+              ],
+              "caracter": "provisional"
+            },
+            {
+              "letra": "D",
+              "nombre": "COLMENA",
+              "color": [
+                235,
+                55,
+                165
+              ],
+              "recursos": 106,
+              "bateria": 45328.5,
+              "ratio": 0.002338484617845285,
+              "activas": 50,
+              "muertas": 50,
+              "total": 100,
+              "faccion": "EquipoC",
+              "esquina": [
+                59,
+                44
+              ],
+              "caracter": "provisional"
+            }
+          ],
+          "por_nombre": {
+            "CUERVO": {
+              "faccion": "EquipoD",
+              "nombre": "CUERVO",
+              "letra": "A",
+              "esquina": [
+                0,
+                0
+              ],
+              "posicion": null,
+              "posicion_provisional": 1,
+              "ratio": 0.003688304721030043,
+              "recursos": 165,
+              "bateria": 44736.0,
+              "activas": 30,
+              "muertas": 70,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 11.572449501491064,
+                "p95_ms": 26.745799965283368,
+                "p99_ms": 45.25110001122812,
+                "max_ms": 107.8926000118372,
+                "ticks": 1200,
+                "comms": {
+                  "enviados": 11672,
+                  "bloqueados_filtro": 46446,
+                  "bloqueados_presion": 2261,
+                  "por_performativa": {
+                    "CFP": 2239,
+                    "INFORM": 7944,
+                    "PROPOSE": 382,
+                    "ACCEPT_PROPOSAL": 273,
+                    "REJECT_PROPOSAL": 54,
+                    "FAILURE": 417,
+                    "AGREE": 79,
+                    "REQUEST": 284
+                  },
+                  "por_ontologia": {
+                    "cnp-dual": 3152,
+                    "task-reservations": 1686,
+                    "stealth-intel": 5318,
+                    "rescue-ops": 550,
+                    "collective-governance": 152,
+                    "policy-dissemination": 814
+                  }
+                },
+                "cnp": {
+                  "cfp_hielo": 1307,
+                  "cfp_carrona": 683,
+                  "cfp_rescate": 213,
+                  "propose_recibidos": 352,
+                  "accept_enviados": 273,
+                  "reject_enviados": 54,
+                  "duplicados_evitados": 0
+                },
+                "tactica_previa": {
+                  "vetas_priorizadas": 267,
+                  "consumos_evitados": 0
+                },
+                "votaciones": 9,
+                "transiciones_fsm": 45
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 1998,
+                "total_fraction": 0.74,
+                "cells_by_role": {
+                  "rover": 1930,
+                  "dron_explorador": 1606,
+                  "dron_recarga": 1156
+                },
+                "exclusive_explorer_cells": 67,
+                "first_discoveries_by_role": {
+                  "rover": 834,
+                  "dron_explorador": 1164,
+                  "dron_recarga": 0
+                },
+                "observation_cell_visits": 8827110,
+                "redundancy_fraction": 0.9997736518520784,
+                "fresh_cells_30_ticks": 1549,
+                "mean_age_ticks": 57.067567567567565,
+                "p95_age_ticks": 288,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  1,
+                  "A_expl_0",
+                  944
+                ],
+                "live": 30,
+                "adopted_latest": 22,
+                "unreached_latest_fraction": 0.26666666666666666,
+                "versions": {
+                  "1:A_expl_0:944": 22,
+                  "1:A_expl_0:729": 2,
+                  "1:A_expl_0:470": 2,
+                  "1:A_expl_0:793": 1,
+                  "1:A_expl_0:114": 1,
+                  "none": 2
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 12,
+                    "latest": 4,
+                    "without_fresh_certificate": 8
+                  },
+                  "dron_explorador": {
+                    "live": 10,
+                    "latest": 10,
+                    "without_fresh_certificate": 0
+                  },
+                  "dron_recarga": {
+                    "live": 8,
+                    "latest": 8,
+                    "without_fresh_certificate": 0
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 157,
+                "transport": {
+                  "dedicated_attempts": 1283,
+                  "dedicated_api_true": 814,
+                  "dedicated_frame_energy": 814.0,
+                  "queries": 951,
+                  "certificate_frames": 2377,
+                  "attached_attempts": 2045,
+                  "attached_api_true": 2044,
+                  "attached_frame_energy": 2044.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            },
+            "RAVAGERS": {
+              "faccion": "EquipoB",
+              "nombre": "RAVAGERS",
+              "letra": "C",
+              "esquina": [
+                0,
+                44
+              ],
+              "posicion": null,
+              "posicion_provisional": 2,
+              "ratio": 0.0028231659408999507,
+              "recursos": 106,
+              "bateria": 37546.5,
+              "activas": 14,
+              "muertas": 86,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 10.665592166787974,
+                "p95_ms": 27.46999994997168,
+                "p99_ms": 36.39129999646684,
+                "max_ms": 86.42310000868747,
+                "mensajes": 11444,
+                "cnp": {
+                  "cfp_enviados": 3873,
+                  "propose_recibidos": 407,
+                  "accept_enviados": 343,
+                  "reject_enviados": 40,
+                  "duplicados_evitados": 0
+                },
+                "transiciones_fsm": 45,
+                "votaciones": 18
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 1862,
+                "total_fraction": 0.6896296296296296,
+                "cells_by_role": {
+                  "rover": 1698,
+                  "dron_explorador": 1682,
+                  "dron_recarga": 873
+                },
+                "exclusive_explorer_cells": 164,
+                "first_discoveries_by_role": {
+                  "rover": 279,
+                  "dron_explorador": 1583,
+                  "dron_recarga": 0
+                },
+                "observation_cell_visits": 7687356,
+                "redundancy_fraction": 0.9997577840807684,
+                "fresh_cells_30_ticks": 1319,
+                "mean_age_ticks": 129.16702470461868,
+                "p95_age_ticks": 700,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  4,
+                  "C_rec_0",
+                  1149
+                ],
+                "live": 14,
+                "adopted_latest": 5,
+                "unreached_latest_fraction": 0.6428571428571429,
+                "versions": {
+                  "4:C_rec_0:1096": 6,
+                  "4:C_rec_0:379": 1,
+                  "4:C_rec_0:609": 1,
+                  "4:C_rec_0:1149": 5,
+                  "4:C_rec_0:990": 1
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 3,
+                    "latest": 0,
+                    "without_fresh_certificate": 2
+                  },
+                  "dron_explorador": {
+                    "live": 1,
+                    "latest": 0,
+                    "without_fresh_certificate": 0
+                  },
+                  "dron_recarga": {
+                    "live": 10,
+                    "latest": 5,
+                    "without_fresh_certificate": 0
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 43,
+                "transport": {
+                  "dedicated_attempts": 1168,
+                  "dedicated_api_true": 739,
+                  "dedicated_frame_energy": 739.0,
+                  "queries": 837,
+                  "certificate_frames": 1767,
+                  "attached_attempts": 1436,
+                  "attached_api_true": 1430,
+                  "attached_frame_energy": 1430.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            },
+            "LA AGENCIA": {
+              "faccion": "EquipoA",
+              "nombre": "LA AGENCIA",
+              "letra": "B",
+              "esquina": [
+                59,
+                0
+              ],
+              "posicion": null,
+              "posicion_provisional": 3,
+              "ratio": 0.002360876897133221,
+              "recursos": 119,
+              "bateria": 50405.0,
+              "activas": 35,
+              "muertas": 65,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 13.979333165971184,
+                "p95_ms": 32.545900023251306,
+                "p99_ms": 41.29689998808317,
+                "max_ms": 55.97420002595754,
+                "ticks": 1200,
+                "comms": {
+                  "enviados": 15458,
+                  "bloqueados_filtro": 47229,
+                  "por_performativa": {
+                    "CFP": 3145,
+                    "INFORM": 10225,
+                    "PROPOSE": 629,
+                    "ACCEPT_PROPOSAL": 413,
+                    "REJECT_PROPOSAL": 87,
+                    "FAILURE": 546,
+                    "AGREE": 96,
+                    "REQUEST": 317
+                  },
+                  "por_ontologia": {
+                    "cnp-task": 4495,
+                    "task-reservations": 2174,
+                    "resource-discovery": 6725,
+                    "rescue-ops": 645,
+                    "collective-governance": 299,
+                    "policy-dissemination": 1120
+                  }
+                },
+                "cnp": {
+                  "cfp_enviados": 3067,
+                  "propose_recibidos": 536,
+                  "accept_enviados": 413,
+                  "reject_enviados": 87,
+                  "duplicados_evitados": 0
+                },
+                "consensos": 14,
+                "transiciones_fsm": 45
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 2232,
+                "total_fraction": 0.8266666666666667,
+                "cells_by_role": {
+                  "rover": 1922,
+                  "dron_explorador": 2114,
+                  "dron_recarga": 1144
+                },
+                "exclusive_explorer_cells": 310,
+                "first_discoveries_by_role": {
+                  "rover": 327,
+                  "dron_explorador": 1905,
+                  "dron_recarga": 0
+                },
+                "observation_cell_visits": 10262629,
+                "redundancy_fraction": 0.9997825118690348,
+                "fresh_cells_30_ticks": 1799,
+                "mean_age_ticks": 27.363799283154123,
+                "p95_age_ticks": 146,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  6,
+                  "B_rec_0",
+                  1146
+                ],
+                "live": 35,
+                "adopted_latest": 11,
+                "unreached_latest_fraction": 0.6857142857142857,
+                "versions": {
+                  "6:B_rec_0:1072": 16,
+                  "6:B_rec_0:1146": 11,
+                  "6:B_rec_0:853": 2,
+                  "6:B_rec_0:783": 2,
+                  "6:B_rec_0:1002": 2,
+                  "2:B_expl_0:305": 1,
+                  "6:B_rec_0:932": 1
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 11,
+                    "latest": 3,
+                    "without_fresh_certificate": 1
+                  },
+                  "dron_explorador": {
+                    "live": 14,
+                    "latest": 6,
+                    "without_fresh_certificate": 0
+                  },
+                  "dron_recarga": {
+                    "live": 10,
+                    "latest": 2,
+                    "without_fresh_certificate": 0
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 75,
+                "transport": {
+                  "dedicated_attempts": 1521,
+                  "dedicated_api_true": 1120,
+                  "dedicated_frame_energy": 1120.0,
+                  "queries": 979,
+                  "certificate_frames": 3992,
+                  "attached_attempts": 3450,
+                  "attached_api_true": 3450,
+                  "attached_frame_energy": 3450.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            },
+            "COLMENA": {
+              "faccion": "EquipoC",
+              "nombre": "COLMENA",
+              "letra": "D",
+              "esquina": [
+                59,
+                44
+              ],
+              "posicion": null,
+              "posicion_provisional": 4,
+              "ratio": 0.002338484617845285,
+              "recursos": 106,
+              "bateria": 45328.5,
+              "activas": 50,
+              "muertas": 50,
+              "total": 100,
+              "profiling": {
+                "mean_ms": 9.227079415613844,
+                "p95_ms": 25.11999996204395,
+                "p99_ms": 41.18110000854358,
+                "max_ms": 68.14880004822044,
+                "ticks": 1200,
+                "comms": {
+                  "enviados": 8272,
+                  "bloqueados_filtro": 66978,
+                  "lotes_emitidos": 383,
+                  "vetas_empaquetadas": 977,
+                  "por_performativa": {
+                    "CFP": 1826,
+                    "PROPOSE": 277,
+                    "ACCEPT_PROPOSAL": 204,
+                    "REJECT_PROPOSAL": 43,
+                    "INFORM": 5316,
+                    "FAILURE": 331,
+                    "AGREE": 55,
+                    "REQUEST": 220
+                  },
+                  "por_ontologia": {
+                    "cnp-bundle": 2498,
+                    "task-reservations": 881,
+                    "ring-discovery": 3575,
+                    "collective-governance": 125,
+                    "policy-dissemination": 752,
+                    "rescue-triage": 441
+                  }
+                },
+                "cnp": {
+                  "cfp_lote_enviados": 701,
+                  "cfp_rescate_enviados": 163,
+                  "cfp_restos_enviados": 935,
+                  "propose_recibidos": 258,
+                  "accept_enviados": 204,
+                  "reject_enviados": 43,
+                  "duplicados_evitados": 0
+                },
+                "votaciones": 4,
+                "transiciones_fsm": 43
+              },
+              "coverage": {
+                "tick": 1200,
+                "total_cells": 2463,
+                "total_fraction": 0.9122222222222223,
+                "cells_by_role": {
+                  "rover": 2459,
+                  "dron_explorador": 755,
+                  "dron_recarga": 1421
+                },
+                "exclusive_explorer_cells": 0,
+                "first_discoveries_by_role": {
+                  "rover": 1836,
+                  "dron_explorador": 623,
+                  "dron_recarga": 4
+                },
+                "observation_cell_visits": 11186415,
+                "redundancy_fraction": 0.9997798222218647,
+                "fresh_cells_30_ticks": 1396,
+                "mean_age_ticks": 123.55948030856679,
+                "p95_age_ticks": 712,
+                "sample_interval_ticks": 10,
+                "max_samples": 512
+              },
+              "policy_adoption": {
+                "tick": 1200,
+                "latest_elected_version": [
+                  2,
+                  "D_expl_0",
+                  336
+                ],
+                "live": 50,
+                "adopted_latest": 0,
+                "unreached_latest_fraction": 1.0,
+                "versions": {
+                  "2:D_expl_0:336": 40,
+                  "2:D_expl_0:227": 6,
+                  "0:D_rover_0:40": 3,
+                  "2:D_expl_0:282": 1
+                },
+                "by_role": {
+                  "rover": {
+                    "live": 23,
+                    "latest": 0,
+                    "without_fresh_certificate": 23
+                  },
+                  "dron_explorador": {
+                    "live": 18,
+                    "latest": 0,
+                    "without_fresh_certificate": 18
+                  },
+                  "dron_recarga": {
+                    "live": 9,
+                    "latest": 0,
+                    "without_fresh_certificate": 9
+                  }
+                },
+                "max_observed_adoption_delay_ticks": 369,
+                "transport": {
+                  "dedicated_attempts": 1535,
+                  "dedicated_api_true": 752,
+                  "dedicated_frame_energy": 752.0,
+                  "queries": 1289,
+                  "certificate_frames": 1973,
+                  "attached_attempts": 1727,
+                  "attached_api_true": 1722,
+                  "attached_frame_energy": 1722.0
+                },
+                "energy_note": "Attached frame energy is the existing message cost, not incremental policy energy. API True does not prove recipient survival/delivery."
+              },
+              "compartidos_vacios": true
+            }
+          },
+          "latency": {
+            "threshold_ms": 40,
+            "metric": "observed_internal_team_tick_max_ms",
+            "all_four_observed_maxima_below_threshold": false,
+            "certified": false,
+            "note": "P12 pending; instrumentation and host load affect observations."
+          }
+        }
+      ],
+      "bias_note": "Each faction receives the D-letter hook once; native order and hook remain unchanged. This is a local benchmark, not the external official tournament."
+    }
+  ],
+  "templates_ok": true,
+  "artifact_note": "Compact same-run evidence: omits only coverage curves and per-unit policy rows; complete raw output retained locally and reproducible with the documented CLI.",
+  "host_load_note": "Regression tests ran concurrently during part of rotation 0. Match execution itself was sequential (one worker); latency is not certified.",
+  "source_hash_note": "Raw bytes on the recorded Windows host; official template integrity is separately verified against pinned LF-normalized references."
+}
