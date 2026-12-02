@@ -6,7 +6,9 @@ significa que las seis sesiones estén aprobadas.** Incluye regresiones de
 También cubre [reservas distribuidas](RESERVAS_TAREAS.md) y la matriz
 [A/B/C/D × hielo/restos/rescate](SUBASTAS_FACCIONES.md). La verificación de
 [memoria fresca y cobertura por rol](MEMORIA_COBERTURA.md) añade mensajes
-reordenados, agotamiento, tormentas y medición externa. Los demás requisitos
+reordenados, agotamiento, tormentas y medición externa. La matriz de
+[roles y estados](ROLES_ESTADOS.md) verifica actividad, seguridad y rotación de
+letras, y reproduce el sesgo residual de consumo del motor. Los demás requisitos
 siguen pendientes en los planes posteriores.
 
 ## Comandos
