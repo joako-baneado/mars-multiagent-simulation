@@ -232,88 +232,24 @@ def _worker_torneo(args: Tuple[int, int, int]) -> Dict[str, Any]:
 # -----------------------------------------------------------------------------
 # Pruebas rápidas (--quick)
 # -----------------------------------------------------------------------------
-def _probar_hook_equipo_d() -> None:
-    eq_d = EquipoD()
-    eq_d.inicializar("D", BASES_EQUIPO["D"], (GRID_W, GRID_H))
-    api = _DummyAPI()
+def _probar_tactica_equipo_d() -> None:
+    """La eleccion ocurre antes del consumo y no depende de la letra asignada."""
+    for letra in "ABCD":
+        eq = EquipoD()
+        eq.inicializar(letra, BASES_EQUIPO[letra], (GRID_W, GRID_H))
+        unidad = UnidadVista(id=f"{letra}_rover_5", equipo=letra, tipo="rover",
+            pos=(30, 22), bateria=75, carga=0, capacidad=5, estado="activo", en_tormenta=False)
+        perc = Percepcion(tick=100, base_pos=BASES_EQUIPO[letra], grid_size=(GRID_W, GRID_H),
+            fase_final=False, tiempo_final_restante=30, base_aliada_cerca=False,
+            hielo_visible=[(29, 22, 5)],
+            restos_visible=[{"id": "r1", "pos": (30, 22), "equipo": "Z", "tipo": "rover", "combustible": 20}],
+            aliados_visible=[], rivales_visible=[{"id": "Z_rover_5", "pos": (35, 22),
+                "equipo": "Z", "tipo": "rover", "bateria": 100, "estado": "activo"}],
+            tormentas_visible=[], mensajes=[])
+        accion = eq.decidir_unidad(unidad, perc, _DummyAPI())
+        assert accion[0] == "mover" and accion[1:] != (0, 0), (letra, accion)
+        assert eq.stats_tactica["vetas_priorizadas"] == 1
 
-    # Caso 1: batería sana (80%), carga=2 y 2 rivales adyacentes -> debe cancelar y alejarse
-    u_alta = UnidadVista(
-        id="D_rover_3",
-        equipo="D",
-        tipo="rover",
-        pos=(30, 22),
-        bateria=80.0,
-        carga=2,
-        capacidad=5,
-        estado="consumiendo",
-        en_tormenta=False,
-    )
-    perc_cong = Percepcion(
-        tick=50,
-        base_pos=BASES_EQUIPO["D"],
-        grid_size=(GRID_W, GRID_H),
-        fase_final=False,
-        tiempo_final_restante=30.0,
-        base_aliada_cerca=False,
-        hielo_visible=[],
-        restos_visible=[{"id": "r1", "pos": (30, 22), "equipo": "A", "tipo": "rover", "combustible": 20}],
-        aliados_visible=[],
-        rivales_visible=[
-            {"id": "A_rover_1", "pos": (31, 22), "equipo": "A", "tipo": "rover", "bateria": 90.0, "estado": "activo"},
-            {"id": "B_rover_2", "pos": (30, 23), "equipo": "B", "tipo": "rover", "bateria": 85.0, "estado": "activo"},
-        ],
-        tormentas_visible=[],
-        mensajes=[],
-    )
-    acc1 = eq_d.decidir_unidad(u_alta, perc_cong, api)
-    assert acc1[0] == "mover" and (acc1[1], acc1[2]) != (0, 0), f"Hook D debía evadir congestión, retornó {acc1}"
-
-    # Caso 2: batería baja (35%) -> debe mantener consumo con ("esperar",)
-    u_baja = UnidadVista(
-        id="D_rover_4",
-        equipo="D",
-        tipo="rover",
-        pos=(30, 22),
-        bateria=35.0,
-        carga=2,
-        capacidad=5,
-        estado="consumiendo",
-        en_tormenta=False,
-    )
-    acc2 = eq_d.decidir_unidad(u_baja, perc_cong, api)
-    assert acc2 == ("esperar",), f"Hook D con batería baja debía mantener consumo, retornó {acc2}"
-
-    # Caso 3: veta rica ganable cercana -> debe interrumpir y moverse hacia la veta
-    u_veta = UnidadVista(
-        id="D_rover_5",
-        equipo="D",
-        tipo="rover",
-        pos=(30, 22),
-        bateria=80.0,
-        carga=1,
-        capacidad=5,
-        estado="consumiendo",
-        en_tormenta=False,
-    )
-    perc_veta = Percepcion(
-        tick=52,
-        base_pos=BASES_EQUIPO["D"],
-        grid_size=(GRID_W, GRID_H),
-        fase_final=False,
-        tiempo_final_restante=30.0,
-        base_aliada_cerca=False,
-        hielo_visible=[(31, 22, 4)],
-        restos_visible=[{"id": "r2", "pos": (30, 22), "equipo": "B", "tipo": "rover", "combustible": 10}],
-        aliados_visible=[],
-        rivales_visible=[
-            {"id": "A_rover_1", "pos": (34, 22), "equipo": "A", "tipo": "rover", "bateria": 90.0, "estado": "activo"},
-        ],
-        tormentas_visible=[],
-        mensajes=[],
-    )
-    acc3 = eq_d.decidir_unidad(u_veta, perc_veta, api)
-    assert acc3[0] == "mover" and (acc3[1], acc3[2]) != (0, 0), f"Hook D debía pivotar a veta rica, retornó {acc3}"
 
 
 def correr_pruebas_rapidas() -> None:
@@ -324,8 +260,8 @@ def correr_pruebas_rapidas() -> None:
     assert dinamicos["C"].nombre == "COLMENA", f"Nombre C inesperado: {dinamicos['C'].nombre}"
     assert dinamicos["D"].nombre == "CUERVO", f"Nombre D inesperado: {dinamicos['D'].nombre}"
 
-    print("[2/4] Verificando hook exclusivo de EquipoD en consumiendo...")
-    _probar_hook_equipo_d()
+    print("[2/4] Verificando seleccion tactica previa al consumo bajo las cuatro letras...")
+    _probar_tactica_equipo_d()
 
     print("[3/4] Ejecutando partida 4-way (seed=100, max_ticks=1400)...")
     res = ejecutar_partida_4way(seed=100, rotacion=0, max_ticks=1400, usar_400=False)
@@ -358,7 +294,7 @@ def correr_pruebas_rapidas() -> None:
             f"Act={fila['activas']:2d} | max_ms={p.get('max_ms', 0.0):.2f}"
         )
     print(f"    COLMENA -> lotes={prof_c['comms']['lotes_emitidos']}, cnp={prof_c['cnp']}, votaciones={prof_c['votaciones']}")
-    print(f"    CUERVO  -> cnp={prof_d['cnp']}, hook_d={prof_d['hook_d']}, votaciones={prof_d['votaciones']}")
+    print(f"    CUERVO  -> cnp={prof_d['cnp']}, tactica={prof_d['tactica_previa']}, votaciones={prof_d['votaciones']}")
 
 
 # -----------------------------------------------------------------------------
