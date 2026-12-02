@@ -1,6 +1,6 @@
 # Planes de implementación — Mars Multiagent Simulation
 
-Estado: PR #1 a #6 fusionados; roles y estados implementados en revisión. Planes siguientes pendientes.
+Estado: PR #1 a #7 fusionados; utilidad y costos energéticos implementados en revisión. Planes siguientes pendientes.
 
 Repositorio: https://github.com/joako-baneado/mars-multiagent-simulation
 
@@ -407,8 +407,8 @@ actualizar el registro antes de continuar.
 | P04 | Fusionado | fix/reservas-tareas-distribuidas | [PR #4](https://github.com/joako-baneado/mars-multiagent-simulation/pull/4) |
 | P05 | Fusionado | feature/subastas-cuatro-facciones | [PR #5](https://github.com/joako-baneado/mars-multiagent-simulation/pull/5) |
 | P06 | Fusionado | fix/memoria-cobertura-frescas | [PR #6](https://github.com/joako-baneado/mars-multiagent-simulation/pull/6) |
-| P07 | Implementado; pendiente de revisión y merge | fix/roles-estados-obligatorios | PR asociado a esta rama |
-| P08 | Pendiente | fix/utilidad-costos-energeticos | — |
+| P07 | Fusionado | fix/roles-estados-obligatorios | [PR #7](https://github.com/joako-baneado/mars-multiagent-simulation/pull/7) |
+| P08 | Implementado; pendiente de revisión y merge | fix/utilidad-costos-energeticos | PR asociado a esta rama |
 | P09 | Pendiente | feature/gobierno-colectivo-resiliente | — |
 | P10 | Pendiente | feature/difusion-politicas-colectivas | — |
 | P11 | Pendiente | test/evaluacion-cuatrocientas-unidades | — |

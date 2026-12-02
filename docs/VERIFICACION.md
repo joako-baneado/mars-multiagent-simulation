@@ -8,7 +8,9 @@ También cubre [reservas distribuidas](RESERVAS_TAREAS.md) y la matriz
 [memoria fresca y cobertura por rol](MEMORIA_COBERTURA.md) añade mensajes
 reordenados, agotamiento, tormentas y medición externa. La matriz de
 [roles y estados](ROLES_ESTADOS.md) verifica actividad, seguridad y rotación de
-letras, y reproduce el sesgo residual de consumo del motor. Los demás requisitos
+letras, y reproduce el sesgo residual de consumo del motor. Los escenarios de
+[utilidad y energía](UTILIDAD_ENERGIA.md) contrastan costos, rutas y transferencias
+con el motor original. Los demás requisitos
 siguen pendientes en los planes posteriores.
 
 ## Comandos

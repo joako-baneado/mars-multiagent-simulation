@@ -12,8 +12,8 @@ Estrategia principal — Blitz Central Agresivo + Encadenamiento 5/5:
   - 60% de los rovers (Grupo Blitz) avanzan al anillo central (radio 6..13)
     para capturar vetas ricas antes que los rivales; 40% (Grupo Cuadrante)
     limpia el cuadrante propio con viajes cortos.
-  - Encadenamiento agresivo 5/5 (radio Chebyshev <= 12) antes de retornar al
-    perímetro de depósito (distancia_chebyshev <= 2 de base_pos).
+  - Encadenamiento hasta capacidad, comparando desvio y retorno al
+    perimetro de deposito (distancia_chebyshev <= 2 de base_pos).
   - CNP selectivo por FIPA-ACL: subasta vetas ricas (>= 3 u.), restos de
     rover (+20 u.) y rescates entre hasta dos postores por `api`, manteniendo la
     memoria espacial 100% aislada por agente (`_MemoriaRavager`).
@@ -146,6 +146,10 @@ class _MemoriaRavager:
     contactos_rovers: Dict[str, Any] = field(default_factory=dict)
     contactos_recargadores: Dict[str, Any] = field(default_factory=dict)
 
+    expansiones_energia_tick: int = 0
+    tick_rutas_energia: int = -1
+    rutas_energia: Dict[Any, Any] = field(default_factory=dict)
+    ultima_evaluacion_energia: Dict[str, Any] = field(default_factory=dict)
     evasion_rol: bool = False
     retornando_rol: bool = False
     fase_final_rol: bool = False
@@ -194,6 +198,307 @@ class _MemoriaRavager:
     hielo_depositado: int = 0
 
 
+class _EnergiaMixin:
+    """Gasto nominal en puntos de bateria; pulso/empuje separados como riesgo."""
+
+    def _adyacente_energia(self, origen, destino):
+        return tuple(int(clamp(origen[i], max(0, destino[i] - 1),
+                               min(self.grid_size[i] - 1, destino[i] + 1))) for i in (0, 1))
+
+    def _consumo_confirmado_energia(self, unidad, percepcion, contrato):
+        if unidad.bateria > contrato["bateria_anterior"]:
+            return True
+        modo = contrato.get("modo_consumo", "propia")
+        if isinstance(modo, tuple):
+            aliado = next((a for a in percepcion.aliados_visible if a["id"] == modo[1]), None)
+            return aliado is not None and aliado["bateria"] > contrato.get("receptor_bateria", 100)
+        return False
+
+    def _tormentas_energia(self, mem, tick):
+        return [t for t in mem.tormentas if 0 <= tick - t.tick_obs <= TTL_TORMENTA][:16]
+
+    def _dentro_tormenta(self, pos, tormentas):
+        return any(math.hypot(pos[0] - t.fx, pos[1] - t.fy) <= t.radio for t in tormentas)
+
+    def _costo_paso_energia(self, origen, destino, tormentas):
+        if origen == destino:
+            return 0.0
+        # El motor cobra 5 si CUALQUIER extremo esta dentro; no se suman tormentas.
+        return 5.0 if (self._dentro_tormenta(origen, tormentas)
+                       or self._dentro_tormenta(destino, tormentas)) else 1.0
+
+    def _cola_directa_energia(self, origen, destino):
+        ruta = []
+        x, y = origen
+        while (x, y) != destino:
+            x += (destino[0] > x) - (destino[0] < x)
+            y += (destino[1] > y) - (destino[1] < y)
+            ruta.append((x, y))
+        return ruta
+
+    def _ruta_energia(self, origen, destino, mem, tick):
+        clave = (origen, destino)
+        if mem.tick_rutas_energia != tick:
+            mem.rutas_energia.clear()
+            mem.expansiones_energia_tick = 0
+            mem.tick_rutas_energia = tick
+        if clave in mem.rutas_energia:
+            return mem.rutas_energia[clave]
+        tormentas = self._tormentas_energia(mem, tick)
+        directa = self._cola_directa_energia(origen, destino)
+        cerca = [t for t in tormentas if
+                 min(origen[0], destino[0]) - t.radio - 2 <= t.fx <= max(origen[0], destino[0]) + t.radio + 2
+                 and min(origen[1], destino[1]) - t.radio - 2 <= t.fy <= max(origen[1], destino[1]) + t.radio + 2]
+        ruta = directa
+        expansiones = 0
+        if cerca and origen != destino:
+            abierto = [(distancia_chebyshev(origen, destino), 0., origen)]
+            costos = {origen: 0.}
+            padres = {}
+            cerrados = set()
+            elegido = origen
+            presupuesto = max(0, 24 - mem.expansiones_energia_tick)
+            while abierto and expansiones < presupuesto:
+                _, costo, actual = heapq.heappop(abierto)
+                if actual in cerrados:
+                    continue
+                cerrados.add(actual)
+                expansiones += 1
+                elegido = actual
+                if actual == destino:
+                    break
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        siguiente = (actual[0] + dx, actual[1] + dy)
+                        if (dx == dy == 0 or siguiente in cerrados
+                                or not 0 <= siguiente[0] < self.grid_size[0]
+                                or not 0 <= siguiente[1] < self.grid_size[1]):
+                            continue
+                        paso = self._costo_paso_energia(actual, siguiente, tormentas)
+                        # Proxy de pulso y posible desvio, no un cobro observado.
+                        riesgo = 8. * (2 if mem.tipo == "rover" else 1) / (0.85 / 0.12) if self._dentro_tormenta(siguiente, tormentas) else 0.
+                        nuevo = costo + paso + riesgo
+                        if nuevo < costos.get(siguiente, float("inf")):
+                            costos[siguiente] = nuevo
+                            padres[siguiente] = actual
+                            heapq.heappush(abierto, (nuevo + distancia_chebyshev(siguiente, destino), nuevo, siguiente))
+            if elegido != destino:
+                frontera = [(f, g, p) for f, g, p in abierto if p not in cerrados]
+                if frontera:
+                    elegido = min(frontera)[2]
+            cabeza = []
+            cursor = elegido
+            while cursor != origen and cursor in padres:
+                cabeza.append(cursor)
+                cursor = padres[cursor]
+            ruta = list(reversed(cabeza)) + self._cola_directa_energia(elegido, destino)
+            mem.expansiones_energia_tick += expansiones
+            if not presupuesto:
+                opciones = [(origen[0] + dx, origen[1] + dy)
+                    for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                    if (dx or dy) and 0 <= origen[0] + dx < self.grid_size[0]
+                    and 0 <= origen[1] + dy < self.grid_size[1]]
+                primero = min(opciones, key=lambda pos: (
+                    self._costo_paso_energia(origen, pos, tormentas)
+                    + distancia_chebyshev(pos, destino)
+                    + (8 * (2 if mem.tipo == "rover" else 1) / (0.85 / .12)
+                       if self._dentro_tormenta(pos, tormentas) else 0.), pos))
+                ruta = [primero] + self._cola_directa_energia(primero, destino)
+        if not cerca:
+            resultado = {"ruta": tuple(ruta), "movimiento": float(len(ruta)),
+                         "pasos_expuestos": 0, "expansiones": 0}
+            if len(mem.rutas_energia) < 64:
+                mem.rutas_energia[clave] = resultado
+            return resultado
+        movimiento = 0.
+        expuestos = 0
+        anterior = origen
+        for pos in ruta:
+            movimiento += self._costo_paso_energia(anterior, pos, tormentas)
+            expuestos += self._dentro_tormenta(pos, tormentas)
+            anterior = pos
+        resultado = {"ruta": tuple(ruta), "movimiento": movimiento,
+                     "pasos_expuestos": expuestos, "expansiones": expansiones}
+        if len(mem.rutas_energia) < 64:
+            mem.rutas_energia[clave] = resultado
+        return resultado
+
+    def _trayecto_energia(self, origen, destino, mem, tick, tipo, quieto=0):
+        plan = self._ruta_energia(origen, destino, mem, tick)
+        intervalo = 2 if tipo == "rover" else 1
+        expuesto = plan["pasos_expuestos"] * intervalo
+        if quieto and self._dentro_tormenta(destino, self._tormentas_energia(mem, tick)):
+            expuesto += quieto
+        pulsos = expuesto / (0.85 / 0.12)
+        return {**plan, "exposicion_ticks": expuesto, "pulso_estimado": 3 * pulsos,
+                "margen_empuje": 5 * pulsos,
+                "total_estimado": plan["movimiento"] + 8 * pulsos}
+
+    def _paso_energia(self, origen, destino, mem, tick):
+        ruta = self._ruta_energia(origen, destino, mem, tick)["ruta"]
+        return (ruta[0][0] - origen[0], ruta[0][1] - origen[1]) if ruta else (0, 0)
+
+    def _retorno_energia(self, pos, percepcion, mem, tipo):
+        base = self._punto_perimetro_base(pos, percepcion.base_pos)
+        return self._trayecto_energia(pos, base, mem, percepcion.tick, tipo)
+
+    def _pesos_energia(self, mem):
+        if hasattr(self, "_pesos_dinamicos"):
+            pesos = self._pesos_dinamicos(mem)
+            if len(pesos) == 4:
+                return pesos[0] / 3.8, 1.25 * pesos[2] / 1.65, pesos[1] / .28, pesos[3] / 2.6
+            return pesos[0] / 4.3, 1.25 * pesos[2] / 1.8, pesos[1] / .30, pesos[3] / 2.7
+        if hasattr(self, "_limites_politica"):
+            return 1., 1.25, self._limites_politica(mem)[3] / .30, 1.1
+        return 1.15, 1.25, 1., 1.
+
+    def _evaluar_tarea_energia(self, unidad, percepcion, mem, tarea, confianza=1.):
+        bateria = min(unidad.bateria, mem.saldo_auxilio)
+        tipo = tarea["tipo"]
+        invalida = {"viable": False, "utilidad": -float("inf"), "modo": "propia"}
+        if (bateria <= UMBRAL_BATERIA_BAJA or percepcion.fase_final
+                or unidad.estado in ("esperando_recarga", "consumiendo")):
+            return invalida
+        libre = max(0, unidad.capacidad - unidad.carga)
+        if tipo == "hielo" and (unidad.tipo != "rover" or not libre):
+            return invalida
+        if tipo == "restos" and (unidad.tipo != "rover" or unidad.carga):
+            return invalida
+        if tipo == "rescate" and (unidad.tipo != "dron_recarga" or not unidad.carga_recarga):
+            return invalida
+        origen = unidad.pos
+        movimiento = riesgo = ganancia_hielo = 0.
+        ida = 0.
+        if tipo == "hielo":
+            pendientes = list(tarea["objetivos"])
+            while pendientes and libre:
+                pos, cantidad = min(pendientes, key=lambda it: (distancia_chebyshev(origen, it[0]), it[0]))
+                pendientes.remove((pos, cantidad))
+                extraible = min(cantidad, libre)
+                tramo = self._trayecto_energia(origen, pos, mem, percepcion.tick, unidad.tipo, quieto=2 * extraible)
+                movimiento += tramo["movimiento"]
+                riesgo += tramo["pulso_estimado"] + tramo["margen_empuje"]
+                ganancia_hielo += extraible * confianza
+                libre -= extraible
+                origen = pos
+            ida = movimiento + riesgo
+        else:
+            origen = self._adyacente_energia(unidad.pos, tarea["pos"])
+            tramo = self._trayecto_energia(unidad.pos, origen, mem, percepcion.tick,
+                                           unidad.tipo, quieto=8 if tipo == "restos" else 1)
+            movimiento = tramo["movimiento"]
+            riesgo = tramo["pulso_estimado"] + tramo["margen_empuje"]
+            ida = movimiento + riesgo
+        vuelta = self._retorno_energia(origen, percepcion, mem, unidad.tipo)
+        costo_vuelta = vuelta["total_estimado"]
+        movimiento += vuelta["movimiento"]
+        riesgo += vuelta["pulso_estimado"] + vuelta["margen_empuje"]
+        directo = self._retorno_energia(unidad.pos, percepcion, mem, unidad.tipo)
+        # Desvio marginal: se resta el retorno ya necesario, nunca su viabilidad.
+        retorno_previo = unidad.carga > 0 or unidad.tipo == "dron_recarga"
+        marginal = max(0., movimiento - (directo["movimiento"] if retorno_previo else 0.))
+        riesgo_marginal = max(0., riesgo - (directo["pulso_estimado"] + directo["margen_empuje"]
+                                           if retorno_previo else 0.))
+        hielo_w, energia_w, costo_w, riesgo_w = self._pesos_energia(mem)
+        modos = [("propia", 0., 0., 0.)]
+        if tipo == "restos":
+            combustible = tarea["combustible"]
+            propio = min(combustible, max(0., 100 - (bateria - tramo["movimiento"])))
+            modos = [("propia", propio, propio, 0.)]
+            for aliado in percepcion.aliados_visible:
+                if (aliado["id"] != unidad.id and aliado["bateria"] <= UMBRAL_BATERIA_BAJA
+                        and distancia_chebyshev(tuple(aliado["pos"]), origen) <= 7):
+                    ganancia = min(combustible, 100 - aliado["bateria"])
+                    reactivado = aliado["estado"] == "esperando_recarga" and aliado["bateria"] + ganancia > 25
+                    modos.append((("transferir", aliado["id"]), ganancia, 0., .15 if reactivado else 0.))
+        elif tipo == "rescate":
+            # Cota comun para solicitudes criticas: evita cambiar la puja por
+            # los cobros de recepcion de otros postores dentro de la misma ronda.
+            beneficio = 75.
+            modos = [("propia", beneficio, 0., .15 + .05 * tarea.get("carga_rover", 0) / 5)]
+        mejor = invalida
+        for modo, energia, propia, urgencia in modos:
+            if (bateria - ida - 2 <= 25 or bateria - ida + propia - costo_vuelta - 2 <= 25):
+                continue
+            utilidad = (hielo_w * ganancia_hielo / max(1, unidad.capacidad)
+                        + energia_w * energia / 100 + urgencia
+                        - costo_w * (marginal + 2) / 100 - riesgo_w * riesgo_marginal / 100)
+            if hasattr(self, "_prob_captura_sin_disputa") and tipo == "hielo":
+                captura = min(self._prob_captura_sin_disputa(p, q, unidad.pos, percepcion)
+                              for p, q in tarea["objetivos"])
+                utilidad -= hielo_w * ganancia_hielo * (1 - captura) / max(1, unidad.capacidad)
+            if utilidad > mejor["utilidad"]:
+                mejor = {"viable": True, "utilidad": utilidad, "modo": modo,
+                         "ida_estimada": ida, "vuelta_estimada": costo_vuelta,
+                         "movimiento": movimiento, "riesgo_estimado": riesgo,
+                         "desvio_movimiento": marginal, "ganancia_hielo": ganancia_hielo,
+                         "ganancia_energia": energia, "destino": origen}
+        return mejor
+
+    def _puja_energia(self, unidad, percepcion, mem, contenido, costo=False):
+        tarea = self._tarea_contrato(contenido)
+        if not tarea or (tarea["tipo"] == "rescate" and mem.rescate_actual):
+            return None if costo else -999.
+        if tarea["tipo"] == "rescate":
+            carga = contenido.get("carga_rover", 0)
+            tarea = {**tarea, "carga_rover": carga if type(carga) is int and 0 <= carga <= 5 else 0}
+        fechas = [self._fecha_recurso(contenido, p) for p, _ in tarea.get("objetivos", ())]
+        decay = getattr(self, "params", {}).get("decay_lambda", .015)
+        confianza = math.exp(-decay * max((percepcion.tick - t for t in fechas if type(t) is int), default=0))
+        valor = self._evaluar_tarea_energia(unidad, percepcion, mem, tarea, confianza)
+        if not valor["viable"] or valor["utilidad"] <= 0:
+            return None if costo else -999.
+        return -valor["utilidad"] if costo else 100 * valor["utilidad"]
+
+    def _rescate_viable(self, unidad, percepcion, mem, pos):
+        tarea = {"tipo": "rescate", "pos": pos, "rover_id": ""}
+        return self._evaluar_tarea_energia(unidad, percepcion, mem, tarea)["viable"]
+
+    def _decision_rover_energia(self, unidad, percepcion, mem):
+        candidatos = []
+        hielos = sorted(mem.hielo.values(), key=lambda cr: (
+            distancia_chebyshev(unidad.pos, cr.pos), -cr.cantidad, cr.pos))[:8]
+        for cr in hielos:
+            if not self._puede_reservar(unidad, percepcion, mem, ("hielo", cr.pos), cr.pos):
+                continue
+            if hasattr(self, "_limites_politica") and distancia_chebyshev(cr.pos, percepcion.base_pos) > self._limites_politica(mem)[1]:
+                continue
+            decay = getattr(self, "params", {}).get("decay_lambda", .015)
+            confianza = math.exp(-decay * max(0, percepcion.tick - cr.tick_obs))
+            tarea = {"tipo": "hielo", "objetivos": ((cr.pos, cr.cantidad),)}
+            valor = self._evaluar_tarea_energia(unidad, percepcion, mem, tarea, confianza)
+            if valor["viable"] and valor["utilidad"] > 0:
+                candidatos.append((valor["utilidad"], "hielo", cr.pos, tarea, valor))
+        for cr in sorted(mem.restos.values(), key=lambda cr: (distancia_chebyshev(unidad.pos, cr.pos), cr.id))[:4]:
+            if not self._puede_reservar(unidad, percepcion, mem, ("restos", cr.id), cr.pos):
+                continue
+            tarea = {"tipo": "restos", "pos": cr.pos, "id": cr.id, "combustible": cr.combustible}
+            valor = self._evaluar_tarea_energia(unidad, percepcion, mem, tarea)
+            if valor["viable"] and valor["utilidad"] > 0:
+                candidatos.append((valor["utilidad"], "restos", cr.pos, tarea, valor))
+        if candidatos:
+            _, tipo, pos, tarea, valor = max(candidatos, key=lambda it: (it[0], it[1], it[2]))
+            mem.ultima_evaluacion_energia = valor
+            clave = (tipo, pos if tipo == "hielo" else tarea["id"])
+            mem.intencion_tarea = (clave, pos)
+            if tipo == "hielo":
+                mem.objetivo_hielo = pos
+                if unidad.pos == pos:
+                    return ("extraer",)
+            else:
+                mem.objetivo_restos = {"id": tarea["id"], "pos": pos}
+                if distancia_chebyshev(unidad.pos, pos) <= 1:
+                    return ("consumir_restos", tarea["id"], valor["modo"])
+            return ("mover", *self._paso_energia(unidad.pos, valor["destino"], mem, percepcion.tick))
+        mem.intencion_tarea = None
+        if unidad.carga:
+            if percepcion.base_aliada_cerca:
+                return ("depositar",)
+            return ("mover", *self._paso_energia(unidad.pos,
+                self._punto_perimetro_base(unidad.pos, percepcion.base_pos), mem, percepcion.tick))
+        return self._buscar_sin_objetivo(unidad, percepcion, mem)
+
+
 class _RolesMixin:
     """Prioridades de rol y estados correspondientes a la accion emitida."""
 
@@ -201,8 +506,10 @@ class _RolesMixin:
         mem.evasion_rol = False
         mem.fase_final_rol = percepcion.fase_final
         mem.consumiendo_rol = unidad.estado == "consumiendo"
-        distancia = max(0, distancia_chebyshev(unidad.pos, percepcion.base_pos) - 2)
-        mem.umbral_retorno_rol = UMBRAL_BATERIA_BAJA + distancia + 2
+        mem.umbral_retorno_rol = UMBRAL_BATERIA_BAJA
+        if unidad.tipo != "rover":
+            retorno = self._retorno_energia(unidad.pos, percepcion, mem, unidad.tipo)
+            mem.umbral_retorno_rol += retorno["total_estimado"] + 2
         if unidad.tipo != "rover":
             mem.retornando_rol = mem.retornando_rol or mem.estado_fsm in ("RETORNANDO_BASE", "RECARGANDO_BASE")
             if percepcion.base_aliada_cerca and unidad.bateria >= 100 and (
@@ -278,6 +585,20 @@ class _RolesMixin:
                       for y in range(4) for x in range(4)]
             offset = sum(ord(c) for c in unidad.id) % len(puntos)
             mem.puntos_busqueda = puntos[offset:] + puntos[:offset]
+            if percepcion.tick < 200:
+                idx = self._idx_uid(unidad.id)
+                if idx % 10 < 6:
+                    angulo = (idx % 12) * math.tau / 12
+                    radio = 6 + (idx % 4) * 2
+                    primero = (int(clamp(w / 2 + math.cos(angulo) * radio, 5, w - 6)),
+                               int(clamp(h / 2 + math.sin(angulo) * radio * .8, 5, h - 6)))
+                else:
+                    bx, by = percepcion.base_pos
+                    angulo = (idx % 8) * math.pi * .46 / 7
+                    radio = 10 + (idx % 4) * 4
+                    primero = (int(clamp(bx + (1 if bx == 0 else -1) * math.cos(angulo) * radio, 3, w - 4)),
+                               int(clamp(by + (1 if by == 0 else -1) * math.sin(angulo) * radio, 3, h - 4)))
+                mem.puntos_busqueda.insert(0, primero)
         for _ in range(len(mem.puntos_busqueda)):
             destino = mem.puntos_busqueda[mem.indice_busqueda]
             if distancia_chebyshev(unidad.pos, destino) > 1:
@@ -563,6 +884,7 @@ class _MemoriaFrescaMixin:
         self._proyectar_tormentas(mem, tick)
 
     def _proyectar_tormentas(self, mem, tick):
+        mem.rutas_energia.clear()
         mem.tormentas = [_TrazaTormenta(
             fx=clamp(x + vx * min(6, tick - obs), 0, self.grid_size[0] - 1),
             fy=clamp(y + vy * min(6, tick - obs), 0, self.grid_size[1] - 1),
@@ -1228,7 +1550,7 @@ class _RescatesMixin:
             mision["ultima_accion"] = "recargar_aliado"
             return ("recargar_aliado", mision["rover_id"])
         mision["ultima_accion"] = "mover"
-        return ("mover", *self._paso_seguro(unidad.pos, pos, mem, percepcion.tick))
+        return ("mover", *self._paso_seguro(unidad.pos, self._adyacente_energia(unidad.pos, pos), mem, percepcion.tick))
 
 
 class _ContratosMixin:
@@ -1325,7 +1647,7 @@ class _ContratosMixin:
                 or tipo == "rescate" and contrato["ultima_accion"][0] == "recargar_aliado"
                     and unidad.carga_recarga == 0
                 or tipo == "restos" and contrato["ultima_accion"][0] == "consumir_restos"
-                    and unidad.estado != "consumiendo" and unidad.bateria > contrato["bateria_anterior"])
+                    and unidad.estado != "consumiendo" and self._consumo_confirmado_energia(unidad, percepcion, contrato))
             if terminado:
                 if tipo == "hielo":
                     contrato["recogido"] += incremento
@@ -1425,7 +1747,8 @@ class _ContratosMixin:
         ocupado = mem.contrato_actual is not None or (
             tarea["tipo"] == "rescate" and mem.rescate_actual is not None
         )
-        inseguro = (mem.retornando_rol or percepcion.fase_final or unidad.bateria <= UMBRAL_BATERIA_BAJA
+        inviabilidad = not self._evaluar_tarea_energia(unidad, percepcion, mem, tarea)["viable"]
+        inseguro = (inviabilidad or mem.retornando_rol or percepcion.fase_final or unidad.bateria <= UMBRAL_BATERIA_BAJA
                     or unidad.estado in ("esperando_recarga", "consumiendo")
                     or (tarea["tipo"] == "hielo" and unidad.carga >= unidad.capacidad))
         if ocupado or inseguro:
@@ -1533,7 +1856,7 @@ class _ContratosMixin:
             if not candidatos or unidad.carga >= unidad.capacidad:
                 self._cerrar_contrato(unidad, api, mem, "fallido", "recurso_agotado")
                 return None
-            pos = min(candidatos, key=lambda p: distancia_chebyshev(unidad.pos, p))
+            pos = min(candidatos, key=lambda p: (distancia_chebyshev(unidad.pos, p), p))
             mem.objetivo_hielo = pos
             mem.estado_contrato = "recolectando"
             accion = ("extraer",) if unidad.pos == pos else None
@@ -1541,7 +1864,7 @@ class _ContratosMixin:
             if unidad.estado == "consumiendo":
                 return ("esperar",)
             if anterior and anterior[0] == "consumir_restos":
-                exito = unidad.bateria > contrato["bateria_anterior"]
+                exito = self._consumo_confirmado_energia(unidad, percepcion, contrato)
                 self._cerrar_contrato(
                     unidad, api, mem, "completado" if exito else "fallido",
                     "consumo_terminado" if exito else "consumo_no_confirmado",
@@ -1554,7 +1877,13 @@ class _ContratosMixin:
                 self._cerrar_contrato(unidad, api, mem, "fallido", "restos_agotados")
                 return None
             mem.estado_contrato = "consumiendo_restos"
-            accion = (("consumir_restos", tarea["id"], "propia")
+            evaluacion = self._evaluar_tarea_energia(unidad, percepcion, mem, tarea)
+            modo = evaluacion.get("modo", "propia")
+            contrato["modo_consumo"] = modo
+            if isinstance(modo, tuple):
+                contrato["receptor_bateria"] = next((a["bateria"] for a in percepcion.aliados_visible
+                                                       if a["id"] == modo[1]), 100)
+            accion = (("consumir_restos", tarea["id"], modo)
                       if distancia_chebyshev(unidad.pos, pos) <= 1 else None)
         else:
             if anterior and anterior[0] == "recargar_aliado":
@@ -1571,19 +1900,20 @@ class _ContratosMixin:
             accion = (decidir or self._decidir_recargador)(unidad, percepcion, api, mem)
             contrato["ultima_accion"] = accion
             return accion
+        visita = ({"tipo": "hielo", "objetivos": ((pos, 1),)} if tarea["tipo"] == "hielo"
+                  else tarea)
+        evaluacion = self._evaluar_tarea_energia(unidad, percepcion, mem, visita)
+        if not evaluacion["viable"]:
+            self._cerrar_contrato(unidad, api, mem, "fallido", "energia_insuficiente")
+            return None
         if accion is None:
-            distancia = distancia_chebyshev(unidad.pos, pos)
-            vuelta = max(0, distancia_chebyshev(pos, percepcion.base_pos) - 2)
-            if unidad.bateria - distancia - vuelta <= UMBRAL_BATERIA_BAJA:
-                self._cerrar_contrato(unidad, api, mem, "fallido", "energia_insuficiente")
-                return None
-            accion = ("mover", *self._paso_seguro(unidad.pos, pos, mem, tick))
+            accion = ("mover", *self._paso_seguro(unidad.pos, evaluacion["destino"], mem, tick))
         contrato["ultima_accion"] = accion
         contrato["bateria_anterior"] = unidad.bateria
         return accion
 
 
-class EquipoB(_RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
+class EquipoB(_EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
     """
     Facción RAVAGERS: recolección masiva de hielo con Blitz Central Agresivo,
     encadenamiento 5/5, CNP selectivo y búsqueda continua por rol.
@@ -1612,53 +1942,7 @@ class EquipoB(_RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, 
     def _calcular_puja_cnp(
         self, unidad: UnidadVista, percepcion: Percepcion, mem: _MemoriaRavager, cnp_data: Dict[str, Any]
     ) -> float:
-        tipo_tarea = cnp_data.get("tipo_tarea")
-        obj_pos = tuple(cnp_data["pos"])
-        dist = distancia_chebyshev(unidad.pos, obj_pos)
-        riesgo_torm = self._riesgo_tormenta_segmento(unidad.pos, obj_pos, mem, percepcion.tick)
-
-        if tipo_tarea == "rescate" and unidad.tipo == "dron_recarga":
-            if mem.rescate_actual or not self._rescate_viable(unidad, percepcion, mem, obj_pos):
-                return -999.0
-            if unidad.carga_recarga <= 0 or unidad.bateria <= UMBRAL_BATERIA_BAJA + 5.0:
-                return -999.0
-            ocupado_pen = 30.0 if mem.rescate_actual is not None else 0.0
-            return (
-                40.0
-                - 1.4 * dist
-                + 15.0 * (unidad.bateria / 100.0)
-                - 8.0 * riesgo_torm
-                - ocupado_pen
-            )
-
-        if unidad.tipo == "rover":
-            if unidad.estado == "esperando_recarga" or unidad.bateria <= UMBRAL_BATERIA_BAJA + 6.0:
-                return -999.0
-            cap_libre = max(0, unidad.capacidad - unidad.carga)
-            if tipo_tarea == "hielo":
-                if cap_libre <= 0 or mem.objetivo_hielo is not None:
-                    return -999.0
-                cant = min(int(cnp_data.get("cantidad", 1)), cap_libre)
-                dist_base = max(0, distancia_chebyshev(obj_pos, percepcion.base_pos) - 2)
-                return (
-                    14.0 * cant
-                    - 1.25 * dist
-                    - 0.35 * dist_base
-                    + 10.0 * (unidad.bateria / 100.0)
-                    + 6.0 * (cap_libre / max(1, unidad.capacidad))
-                    - 6.0 * riesgo_torm
-                )
-            if tipo_tarea == "restos":
-                if unidad.carga > 0 or unidad.bateria >= 88.0:
-                    return -999.0
-                comb = int(cnp_data.get("combustible", 10))
-                necesidad = max(0.0, (90.0 - unidad.bateria) / 20.0)
-                return (
-                    8.0 * (comb / 10.0) * (1.0 + necesidad)
-                    - 1.3 * dist
-                    - 5.0 * riesgo_torm
-                )
-        return -999.0
+        return self._puja_energia(unidad, percepcion, mem, cnp_data)
 
     def _manejar_mensaje_cnp(
         self,
@@ -2053,80 +2337,7 @@ class EquipoB(_RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, 
     def _paso_seguro(
         self, origen: Tuple[int, int], destino: Tuple[int, int], mem: _MemoriaRavager, tick: int
     ) -> Tuple[int, int]:
-        if origen == destino:
-            return (0, 0)
-
-        w, h = self.grid_size
-        dx_dir = 0 if destino[0] == origen[0] else (1 if destino[0] > origen[0] else -1)
-        dy_dir = 0 if destino[1] == origen[1] else (1 if destino[1] > origen[1] else -1)
-        paso_recto = (origen[0] + dx_dir, origen[1] + dy_dir)
-
-        cerca_torm = any(
-            (tick - t.tick_obs <= TTL_TORMENTA)
-            and (
-                math.hypot(origen[0] - t.fx, origen[1] - t.fy) <= t.radio + 3.5
-                or math.hypot(paso_recto[0] - t.fx, paso_recto[1] - t.fy) <= t.radio + 2.5
-            )
-            for t in mem.tormentas
-        )
-        if not cerca_torm:
-            return (dx_dir, dy_dir)
-
-        abierto: List[Tuple[float, float, Tuple[int, int]]] = []
-        heapq.heappush(abierto, (float(distancia_chebyshev(origen, destino)), 0.0, origen))
-        g_cost: Dict[Tuple[int, int], float] = {origen: 0.0}
-        vino_de: Dict[Tuple[int, int], Tuple[int, int]] = {}
-        cerrados: Set[Tuple[int, int]] = set()
-        mejor_nodo = origen
-        mejor_h = float(distancia_chebyshev(origen, destino))
-
-        expansiones = 0
-        while abierto and expansiones < MAX_EXPANSIONES_ASTAR:
-            _, g_act, actual = heapq.heappop(abierto)
-            if actual in cerrados:
-                continue
-            cerrados.add(actual)
-            expansiones += 1
-
-            h_act = float(distancia_chebyshev(actual, destino))
-            if h_act < mejor_h and actual != origen:
-                mejor_h = h_act
-                mejor_nodo = actual
-            if actual == destino:
-                mejor_nodo = actual
-                break
-
-            ax, ay = actual
-            for dx in (-1, 0, 1):
-                for dy in (-1, 0, 1):
-                    if dx == 0 and dy == 0:
-                        continue
-                    nx, ny = ax + dx, ay + dy
-                    if not (0 <= nx < w and 0 <= ny < h):
-                        continue
-                    nxt = (nx, ny)
-                    if nxt in cerrados:
-                        continue
-                    paso_c = 1.0
-                    for t in mem.tormentas:
-                        if tick - t.tick_obs <= TTL_TORMENTA:
-                            d_t = math.hypot(nx - (t.fx + t.vx), ny - (t.fy + t.vy))
-                            if d_t <= t.radio + 0.8:
-                                paso_c += 12.0 + (t.radio + 1.0 - d_t) * 2.0
-                    ng = g_act + paso_c
-                    if ng < g_cost.get(nxt, float("inf")):
-                        g_cost[nxt] = ng
-                        vino_de[nxt] = actual
-                        heapq.heappush(abierto, (ng + float(distancia_chebyshev(nxt, destino)), ng, nxt))
-
-        if mejor_nodo != origen and mejor_nodo in vino_de:
-            curr = mejor_nodo
-            while vino_de.get(curr) != origen and curr in vino_de:
-                curr = vino_de[curr]
-            if vino_de.get(curr) == origen:
-                return (curr[0] - origen[0], curr[1] - origen[1])
-
-        return (dx_dir, dy_dir)
+        return self._paso_energia(origen, destino, mem, tick)
 
     def _evadir_tormenta_estatico(
         self, pos: Tuple[int, int], mem: _MemoriaRavager, tick: int, ancla: Optional[Tuple[int, int]] = None
@@ -2207,29 +2418,6 @@ class EquipoB(_RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, 
                                              "combustible": r["combustible"]})
                     break
             return None
-
-        # Rover: consumo/transferencia de restos cercanos sin enviar spam
-        if not percepcion.restos_visible or percepcion.fase_final:
-            return None
-
-        restos = max(percepcion.restos_visible, key=lambda r: r.get("combustible", 10))
-        rid = restos["id"]
-        rpos = tuple(restos["pos"])
-
-        aliado_critico = None
-        for al in percepcion.aliados_visible:
-            if (
-                al["id"] != unidad.id
-                and (al["estado"] == "esperando_recarga" or al["bateria"] < 60.0)
-                and distancia_chebyshev(unidad.pos, tuple(al["pos"])) <= 7
-            ):
-                aliado_critico = al
-                break
-
-        if (unidad.bateria < 78.0 or aliado_critico is not None) and distancia_chebyshev(unidad.pos, rpos) <= 1:
-            if unidad.bateria >= 80.0 and aliado_critico is not None:
-                return ("consumir_restos", rid, ("transferir", aliado_critico["id"]))
-            return ("consumir_restos", rid, "propia")
 
         return None
 
@@ -2332,140 +2520,7 @@ class EquipoB(_RolesMixin, _MemoriaFrescaMixin, _ReservasMixin, _RescatesMixin, 
     def _decidir_rover(
         self, unidad: UnidadVista, percepcion: Percepcion, mem: _MemoriaRavager
     ) -> Tuple[Any, ...]:
-        tick = percepcion.tick
-
-        if percepcion.fase_final:
-            if unidad.carga > 0:
-                if percepcion.base_aliada_cerca:
-                    return self._depositar_y_contabilizar(unidad, mem)
-                dest = self._punto_perimetro_base(unidad.pos, percepcion.base_pos)
-                dx, dy = self._paso_seguro(unidad.pos, dest, mem, tick)
-                return ("mover", dx, dy)
-            ev = self._evadir_tormenta_estatico(unidad.pos, mem, tick)
-            if ev is not None:
-                return ("mover", ev[0], ev[1])
-            return ("esperar",)
-
-        if unidad.carga >= unidad.capacidad:
-            mem.objetivo_hielo = None
-            if percepcion.base_aliada_cerca:
-                return self._depositar_y_contabilizar(unidad, mem)
-            dest = self._punto_perimetro_base(unidad.pos, percepcion.base_pos)
-            dx, dy = self._paso_seguro(unidad.pos, dest, mem, tick)
-            return ("mover", dx, dy)
-
-        # Extracción instantánea gratuita (0% batería)
-        for hx, hy, cant in percepcion.hielo_visible:
-            if (hx, hy) == unidad.pos and cant > 0 and unidad.carga < unidad.capacidad:
-                return ("extraer",)
-
-        # Selección de mejor objetivo por utilidad enfocada en recolección masiva 5/5
-        cap_libre = max(0, unidad.capacidad - unidad.carga)
-        es_encadenado = unidad.carga > 0
-        mejor_u = -float("inf")
-        mejor_tipo: Optional[str] = None
-        mejor_target: Any = None
-
-        for pos, cr in mem.hielo.items():
-            if not self._puede_reservar(unidad, percepcion, mem, ("hielo", pos), pos):
-                if mem.objetivo_hielo == pos:
-                    mem.objetivo_hielo = None
-                continue
-            # Anti-duplicación local en vetas pequeñas
-            if cr.cantidad <= 2 and pos != mem.objetivo_hielo:
-                mi_d = distancia_chebyshev(unidad.pos, pos)
-                if any(
-                    al["tipo"] == "rover"
-                    and al["estado"] == "activo"
-                    and distancia_chebyshev(tuple(al["pos"]), pos) + 1 < mi_d
-                    for al in percepcion.aliados_visible
-                ):
-                    continue
-
-            d_ida = distancia_chebyshev(unidad.pos, pos)
-            if es_encadenado and d_ida > 12:
-                continue
-            d_vuelta = max(0, distancia_chebyshev(pos, percepcion.base_pos) - 2)
-            r_torm = self._riesgo_tormenta_segmento(unidad.pos, pos, mem, tick)
-
-            if unidad.bateria - (d_ida + d_vuelta) < UMBRAL_BATERIA_BAJA + 4.0:
-                continue
-
-            extraible = min(cr.cantidad, cap_libre)
-            u_val = (
-                4.8 * extraible * cr.confianza(tick) * (1.45 if es_encadenado else 1.0)
-                - 0.30 * (d_ida + (0.20 if es_encadenado else 0.35) * d_vuelta)
-                - 2.6 * r_torm
-            )
-            if u_val > mejor_u:
-                mejor_u = u_val
-                mejor_tipo = "hielo"
-                mejor_target = pos
-
-        if unidad.carga == 0 and unidad.bateria < 78.0:
-            for rid, cr in mem.restos.items():
-                if not self._puede_reservar(unidad, percepcion, mem, ("restos", rid), cr.pos):
-                    continue
-                d_ida = distancia_chebyshev(unidad.pos, cr.pos)
-                r_torm = self._riesgo_tormenta_segmento(unidad.pos, cr.pos, mem, tick)
-                u_val = 2.0 * (cr.combustible / 10.0) - 0.32 * d_ida - 2.6 * r_torm
-                if u_val > mejor_u:
-                    mejor_u = u_val
-                    mejor_tipo = "restos"
-                    mejor_target = {"id": rid, "pos": cr.pos}
-
-        if unidad.carga > 0:
-            if mejor_tipo == "hielo" and mejor_u > 0.8:
-                mem.objetivo_hielo = mejor_target
-                mem.intencion_tarea = (("hielo", mejor_target), mejor_target)
-                dx, dy = self._paso_seguro(unidad.pos, mejor_target, mem, tick)
-                return ("mover", dx, dy)
-            if percepcion.base_aliada_cerca:
-                return self._depositar_y_contabilizar(unidad, mem)
-            dest = self._punto_perimetro_base(unidad.pos, percepcion.base_pos)
-            dx, dy = self._paso_seguro(unidad.pos, dest, mem, tick)
-            return ("mover", dx, dy)
-
-        if mejor_tipo == "restos" and mejor_target is not None and mejor_u > 0.0:
-            mem.intencion_tarea = (("restos", mejor_target["id"]), tuple(mejor_target["pos"]))
-            r_id = mejor_target["id"]
-            r_pos = tuple(mejor_target["pos"])
-            if distancia_chebyshev(unidad.pos, r_pos) <= 1:
-                return ("consumir_restos", r_id, "propia")
-            dx, dy = self._paso_seguro(unidad.pos, r_pos, mem, tick)
-            return ("mover", dx, dy)
-
-        if mejor_tipo == "hielo" and mejor_target is not None:
-            mem.objetivo_hielo = mejor_target
-            mem.intencion_tarea = (("hielo", mejor_target), mejor_target)
-            dx, dy = self._paso_seguro(unidad.pos, mejor_target, mem, tick)
-            return ("mover", dx, dy)
-
-        # Despliegue Blitz Central Agresivo (60% centro disputado, 40% cuadrante propio)
-        if tick < 200:
-            idx = self._idx_uid(unidad.id)
-            w, h = percepcion.grid_size
-            bx, by = percepcion.base_pos
-            if idx % 10 < 6:  # 60% Grupo Blitz al anillo central
-                ang = ((idx % 12) / 12.0) * math.tau
-                rad = 6 + (idx % 4) * 2
-                tx = int(clamp(w * 0.5 + math.cos(ang) * rad, 5, w - 6))
-                ty = int(clamp(h * 0.5 + math.sin(ang) * (rad * 0.8), 5, h - 6))
-            else:  # 40% Grupo Cuadrante
-                dir_x = 1 if bx < w // 2 else -1
-                dir_y = 1 if by < h // 2 else -1
-                rad = 10 + (idx % 4) * 4
-                ang = ((idx % 8) / 7.0) * (math.pi * 0.46)
-                tx = int(clamp(bx + dir_x * math.cos(ang) * rad, 3, w - 4))
-                ty = int(clamp(by + dir_y * math.sin(ang) * rad, 3, h - 4))
-            if distancia_chebyshev(unidad.pos, (tx, ty)) > 2:
-                dx, dy = self._paso_seguro(unidad.pos, (tx, ty), mem, tick)
-                return ("mover", dx, dy)
-
-        ev = self._evadir_tormenta_estatico(unidad.pos, mem, tick)
-        if ev is not None:
-            return ("mover", ev[0], ev[1])
-        return self._buscar_sin_objetivo(unidad, percepcion, mem)
+        return self._decision_rover_energia(unidad, percepcion, mem)
 
     # -------------------------------------------------------------------------
     # Punto de entrada principal

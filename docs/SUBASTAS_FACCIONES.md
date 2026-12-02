@@ -34,7 +34,8 @@ también intervienen cantidad extraíble y carga libre; en restos se exige carga
 vacía y se considera la necesidad energética; en rescate se exige carga de recarga
 y viabilidad de ida y retorno. D conserva su término de presión rival; C conserva
 su evaluación de ruta por lotes. Son heurísticas, no una certificación del costo
-energético exacto, cuyo ajuste corresponde al plan de utilidad.
+energético exacto. El [modelo de utilidad y energía](UTILIDAD_ENERGIA.md)
+explica ahora la descomposición de ida, retorno, exposición y ganancia útil.
 
 Las rondas de recursos cierran tras 4 ticks; las de rescate, tras 3. Pueden cerrar
 antes cuando respondieron todos los destinatarios. A/B/D eligen mayor utilidad,

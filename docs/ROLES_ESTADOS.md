@@ -14,8 +14,9 @@ de la fase final del entorno.
 Los rovers sanos sin recurso conocido continúan buscando después de los antiguos
 límites de tick. Utilizan un circuito privado de 16 puntos del mapa, con rotación
 determinista por ID y avance al alcanzar cada punto. No se consulta un mapa de
-cobertura global. Se conserva el despliegue inicial de cada estrategia; la búsqueda
-continua sustituye su espera terminal sin objetivo. Ante un conflicto de reserva,
+cobertura global. La selección energética posterior unifica la búsqueda de respaldo en este
+circuito; B conserva además su primer destino de despliegue. La búsqueda
+continua sustituye la espera terminal sin objetivo. Ante un conflicto de reserva,
 un rover vacío y sano puede continuar buscando sin ejecutar la tarea ajena.
 
 B ya no utiliza cuotas de hielo para retirar unidades ni mantiene una élite que
@@ -31,12 +32,12 @@ Las cuatro facciones aplican las siguientes prioridades:
 1. Un rover con batería <=25 %, o ya detenido esperando recarga, solicita auxilio
    mediante el protocolo acotado y emite `solicitar_recarga` o `esperar`. Los
    contratos y la presencia de hielo no autorizan extracción o movimiento en ese estado.
-2. Un dron con margen de retorno insuficiente vuelve a base. Se usa como umbral
-   nominal `25 + distancia al perímetro de base + 2`, además del umbral obligatorio.
+2. Un dron con margen de retorno insuficiente vuelve a base. Se usa ahora el umbral
+   `25 + retorno energético estimado + 2`, además del umbral obligatorio.
    El retorno se mantiene hasta que el motor confirma recarga a 100 % y, para el
-   recargador, carga de servicio disponible. Es un margen nominal de rol; no
-   certifica energía suficiente ante tormentas desconocidas, cuyos costos se
-   estudian en el siguiente plan de utilidad y navegación.
+   recargador, carga de servicio disponible. El [modelo de utilidad y energía](UTILIDAD_ENERGIA.md) separa el movimiento
+   nominal de los riesgos de pulso y empuje; no certifica energía suficiente
+   ante tormentas o empujes desconocidos.
 3. El recargador registra el servicio efectivamente realizado y vuelve a reponer
    su carga antes de admitir otra misión. Sin misión, se dirige a base; si está
    cargado y sano, ese traslado puede interrumpirse para aceptar un rescate válido.
