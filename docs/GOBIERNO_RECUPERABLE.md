@@ -84,8 +84,8 @@ Los multiplicadores sobre pesos (hielo, energía, costo, riesgo) son respectivam
 normalización energética existente. Ahorro duplica cooldowns de hallazgos y
 supervivencia reduce el de restos a max(8, cooldown//2). Las prioridades de seguridad
 se conservan. A/C/D conservan sus efectos locales de política sobre utilidad/comunicación.
-Los resultados se envían al consejo; la difusión completa, relés y medición de
-adopción en toda la facción pertenecen a P10. No existe sincronización global gratuita.
+Los resultados se envían al consejo. P10 añade difusión y reparación por mensajes:
+ver [DIFUSION_POLITICAS.md](DIFUSION_POLITICAS.md). No existe sincronización global gratuita.
 
 ## Límites y verificación
 
@@ -108,7 +108,8 @@ mantiene posiciones fijas, sin ejecutar movimientos. Incluye muerte del moderado
 antes y después de elegir, representantes ausentes, quorum insuficiente, partición
 con pérdidas después del cobro, ciclos/empates, evidencia caducada, fuente incorrecta,
 duplicados, resultados alterados, versiones/renovaciones, fase final y efectos de B.
-La batería completa suma 153 pruebas, incluyendo carga individual aislada.
+La validación de P09 sumó 153 pruebas, incluyendo carga individual aislada.
+Las cifras siguientes son la integración histórica de P09; P10 registra las suyas.
 
 Integración adicional con movimiento real: seed 100, 200 unidades, corte 240 ticks,
 Windows/Python 3.11.9/Pygame 2.6.1. Elecciones completadas: A=3, B=2, C=3, D=3;
