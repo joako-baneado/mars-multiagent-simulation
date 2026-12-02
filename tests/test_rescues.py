@@ -219,7 +219,7 @@ class RescueTests(unittest.TestCase):
                     s.step(uid, 100)
                 self.assertEqual(s.unit(s.drone_id).bateria, 2)
                 s.step(s.drone_id, 101)
-                self.assertEqual(s.unit(s.drone_id).bateria, 1.5)
+                self.assertEqual(s.unit(s.drone_id).bateria, 2)  # No gastar el margen de retorno en negativas.
                 self.assertNotEqual(s.unit(s.drone_id).estado, "muerto")
 
     def test_cnp_recipient_failure_releases_the_requester(self):
