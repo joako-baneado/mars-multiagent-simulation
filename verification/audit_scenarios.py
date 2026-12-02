@@ -71,9 +71,11 @@ def small_vein_tie():
         unit, make_perception(hielo_visible=[(6, 4, 1)], aliados_visible=allies),
         InstrumentedAPI(sim, unit.id),
     ) for unit in units]
+    owners = [unit.id for unit in units if eq._agentes[unit.id].objetivo_hielo == (6, 4)]
     return {
         "actions": actions,
-        "historical_symptom_observed": actions == [("mover", 1, 0)] * 2,
+        "target_owners": owners,
+        "historical_symptom_observed": len(owners) > 1,
     }
 
 
