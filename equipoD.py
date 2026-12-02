@@ -499,7 +499,7 @@ class _ReservasMixin:
                        for a in mem.adjudicaciones_contrato.values())
 
     def _adjudicar_reservado(self, unidad, percepcion, api, mem):
-        stats = getattr(self, "stats_vickrey", None) or self.stats_cnp
+        stats = self.stats_cnp
         for conv, sub in list(mem.subastas_activas.items()):
             if (not sub.cerrada and percepcion.tick < sub.tick_cierre
                     and len(sub.propuestas) < len(sub.candidatos_enviados)):
@@ -1208,9 +1208,7 @@ class EquipoD(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
     nombre: str = "CUERVO"
 
     def _subastar_auxilio(self, unidad, percepcion, api, mem, contenido):
-        if len(mem.contactos_recargadores) < 2:
-            return None
-        if unidad.carga < 2:
+        if self.disable_cnp or len(mem.contactos_recargadores) < 2:
             return None
         anteriores = set(mem.subastas_activas)
         lanzada = self._iniciar_subasta_cnp(
@@ -1221,6 +1219,7 @@ class EquipoD(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
 
     def __init__(self) -> None:
         super().__init__()
+        self.disable_cnp = False
         self._agentes: Dict[str, MemoriaCuervo] = {}
         self._ids_por_rol: Dict[str, List[str]] = {
             "rover": [],
@@ -1788,10 +1787,11 @@ class EquipoD(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
                     or emisor not in subasta.candidatos_enviados
                     or any(p["postor"] == emisor for p in subasta.propuestas)):
                 return
-            valor = content.get("cost", content.get("bid"))
-            if (not isinstance(valor, (int, float)) or not math.isfinite(valor)
+            valor = content.get("bid")
+            if (not isinstance(valor, (int, float)) or not math.isfinite(valor) or valor <= 0
                     or not isinstance(content.get("bateria"), (int, float))
-                    or not math.isfinite(content["bateria"])):
+                    or not math.isfinite(content["bateria"])
+                    or not 0 <= content["bateria"] <= 100):
                 return
         elif performative == "REJECT_PROPOSAL":
             if (clave not in mem.propuestas_contrato
@@ -1802,7 +1802,7 @@ class EquipoD(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
             del mem.propuestas_contrato[clave]
             mem.contratos_cerrados[clave] = {"estado": "rechazado", "tick": tick}
         if performative == "CFP":
-            if unidad.bateria <= 15.0:
+            if self.disable_cnp or unidad.bateria <= 15.0:
                 return
             puja = self._calcular_puja_cnp(unidad, percepcion, mem, content)
             if puja > 0.0:
@@ -1854,7 +1854,7 @@ class EquipoD(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
         objetivo_key: Any,
         datos_tarea: Dict[str, Any],
     ) -> bool:
-        if unidad.bateria <= 18.0 or len(mem.subastas_activas) >= 2:
+        if self.disable_cnp or unidad.bateria <= 18.0 or len(mem.subastas_activas) >= 2:
             return False
         tick = percepcion.tick
         if not self._subasta_reservable(mem, (objetivo_key,)):
@@ -1871,20 +1871,22 @@ class EquipoD(_ReservasMixin, _RescatesMixin, _ContratosMixin, EquipoBase):
                 for uid, info in mem.contactos_rovers.items()
                 if info[2] == "activo"
                 and info[1] > UMBRAL_BATERIA_BAJA + 10.0
+                and tick - info[3] <= 40
                 and distancia_chebyshev(pos_ref, info[0]) <= 24
             ]
-            elegibles.sort(key=lambda x: x[0])
+            elegibles.sort(key=lambda x: (x[0], x[1]))
             candidatos = [uid for _, uid in elegibles[:2]]
         elif tipo_tarea == "rescate":
             elegibles = [
                 (distancia_chebyshev(pos_ref, info[0]), uid)
                 for uid, info in mem.contactos_recargadores.items()
                 if info[1] > UMBRAL_BATERIA_BAJA + 10.0
+                and info[2] == "activo" and tick - info[3] <= 40
             ]
-            elegibles.sort(key=lambda x: x[0])
+            elegibles.sort(key=lambda x: (x[0], x[1]))
             candidatos = [uid for _, uid in elegibles[:2]]
 
-        conv_id = f"cnp_{tipo_tarea}_{unidad.id}_{tick}"
+        conv_id = f"cnp_{tipo_tarea}_{unidad.id}_{objetivo_key}_{tick}"
         ventana = 4 if tipo_tarea != "rescate" else 3
 
         if candidatos:
