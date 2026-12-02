@@ -89,6 +89,12 @@ class _MemoriaRavager:
 
     uid: str
     tipo: str
+
+    # Estado privado de auxilio y deduplicacion temporal.
+    auxilio: Dict[str, Any] = field(default_factory=dict)
+    tick_auxilio: int = 0
+    saldo_auxilio: float = 100.0
+    rescates_cerrados: Dict[Any, int] = field(default_factory=dict)
     hielo: Dict[Tuple[int, int], _CreenciaHielo] = field(default_factory=dict)
     restos: Dict[str, _CreenciaRestos] = field(default_factory=dict)
     tormentas: List[_TrazaTormenta] = field(default_factory=list)
@@ -107,13 +113,325 @@ class _MemoriaRavager:
     hielo_depositado: int = 0
 
 
-class EquipoB(EquipoBase):
+class _RescatesMixin:
+    """Auxilio privado y acotado; toda transferencia usa la API con costo."""
+
+    _cooldown_auxilio = 24
+    _espera_agree = 16
+    _plazo_auxilio = 120
+    _max_envios_auxilio = 6
+
+    def _es_mensaje_auxilio(self, ontologia, contenido):
+        return (ontologia == self._ontologia_auxilio
+                or contenido.get("tipo_tarea") == "rescate"
+                or contenido.get("tipo_sub") == "rescate")
+
+    def _permite_envio_auxilio(self, mem, ontologia, contenido):
+        if not self._es_mensaje_auxilio(ontologia, contenido):
+            return True
+        if mem.saldo_auxilio <= 1.5:
+            return False
+        return not (mem.tipo == "rover" and mem.auxilio
+                    and mem.auxilio["envios"] >= self._max_envios_auxilio)
+
+    def _contar_envio_auxilio(self, mem, ontologia, contenido):
+        # Toda emision directa reduce el saldo local antes de otro mensaje de auxilio.
+        mem.saldo_auxilio = max(0.0, mem.saldo_auxilio - 0.5)
+        if (mem.tipo == "rover" and mem.auxilio
+                and self._es_mensaje_auxilio(ontologia, contenido)):
+            mem.auxilio["envios"] += 1
+
+    def _enviar_auxilio(self, api, mem, destino, performativa, conv_id, contenido):
+        enviar = getattr(self, "_enviar_acl", None) or self._enviar_acl_directo
+        return enviar(api, mem, destino, performativa, self._ontologia_auxilio,
+                      conv_id, contenido)
+
+    def _sincronizar_espera_auxilio(self, mem):
+        espera = mem.auxilio.get("estado") == "esperando_agree"
+        if hasattr(mem, "esperando_agree_rescate"):
+            mem.esperando_agree_rescate = espera
+        else:
+            mem.esperando_agree = espera
+        if hasattr(mem, "rescate_confirmado_por"):
+            mem.rescate_confirmado_por = (
+                mem.auxilio.get("rescatador")
+                if mem.auxilio.get("estado") == "confirmado" else None
+            )
+
+    def _reintentar_auxilio(self, mem, tick, motivo):
+        auxilio = mem.auxilio
+        if not auxilio:
+            return
+        if motivo in ("failure", "failure_cnp") and auxilio.get("rescatador"):
+            auxilio["rechazados"][auxilio["rescatador"]] = tick + 48
+        auxilio["estado"] = "pendiente"
+        auxilio["motivo"] = motivo
+        auxilio["reintentar_desde"] = max(
+            tick, auxilio["ultimo_intento"] + self._cooldown_auxilio,
+        )
+        self._sincronizar_espera_auxilio(mem)
+
+    def _preparar_auxilio(self, unidad, percepcion, api, mem):
+        tick = percepcion.tick
+        mem.tick_auxilio = tick
+        mem.saldo_auxilio = unidad.bateria
+        mem.rescates_cerrados = {
+            k: v for k, v in mem.rescates_cerrados.items() if tick - v <= 240
+        }
+        if unidad.tipo == "rover":
+            if unidad.bateria > UMBRAL_BATERIA_BAJA and unidad.estado != "esperando_recarga":
+                mem.auxilio.clear()
+            auxilio = mem.auxilio
+            if auxilio:
+                auxilio["rechazados"] = {
+                    uid: fin for uid, fin in auxilio["rechazados"].items() if fin >= tick
+                }
+            if auxilio and auxilio["estado"] in ("esperando_agree", "confirmado"):
+                muerto_visible = any(
+                    r["id"].startswith("restos_" + str(auxilio.get("rescatador")) + "_")
+                    for r in percepcion.restos_visible
+                )
+                if tick > auxilio["hasta"] or muerto_visible:
+                    self._reintentar_auxilio(mem, tick, "sin_respuesta")
+            self._sincronizar_espera_auxilio(mem)
+        elif unidad.tipo == "dron_recarga" and mem.rescate_actual:
+            mision = mem.rescate_actual
+            if mision.get("ultima_accion") == "recargar_aliado" and unidad.carga_recarga == 0:
+                self._terminar_mision_auxilio(unidad, api, mem, "completado")
+            elif (unidad.bateria <= UMBRAL_BATERIA_BAJA or percepcion.fase_final
+                  or tick > mision.get("hasta", tick + 1)):
+                self._terminar_mision_auxilio(unidad, api, mem, "seguridad_o_plazo")
+
+    def _solicitar_auxilio(self, unidad, percepcion, api, mem):
+        tick = percepcion.tick
+        if not mem.auxilio:
+            mem.auxilio = {
+                "incidente": f"aux_{unidad.id}_{tick}", "estado": "pendiente",
+                "envios": 0, "intento": 0, "ultimo_intento": -999,
+                "reintentar_desde": tick, "rescatador": None, "rechazados": {},
+            }
+        auxilio = mem.auxilio
+        if (auxilio["estado"] in ("esperando_agree", "confirmado")
+                or tick < auxilio["reintentar_desde"]):
+            return
+        if auxilio["envios"] >= self._max_envios_auxilio or mem.saldo_auxilio <= 1.5:
+            auxilio["estado"] = "sin_presupuesto"
+            self._sincronizar_espera_auxilio(mem)
+            return
+        auxilio["intento"] += 1
+        auxilio["ultimo_intento"] = tick
+        mem.ultimo_ping_recarga = tick
+        conv_id = f"{auxilio['incidente']}_{auxilio['intento']}"
+        contenido = {
+            "incidente": auxilio["incidente"], "rover_id": unidad.id,
+            "pos": unidad.pos, "carga_rover": unidad.carga,
+            "solicitado_tick": tick, "vence_rescate": tick + self._plazo_auxilio,
+        }
+        auxilio["conversation_id"] = conv_id
+        auxilio["rescatador"] = None
+        enviado = False
+        # Reservar presupuesto para las dos CFP y ACCEPT/REJECT de la subasta.
+        if (self._max_envios_auxilio - auxilio["envios"] >= 4
+                and not auxilio["rechazados"]):
+            conv_subasta = self._subastar_auxilio(unidad, percepcion, api, mem, contenido)
+            if conv_subasta:
+                auxilio["conversation_id"] = conv_subasta
+                enviado = True
+        if not enviado and auxilio["rechazados"]:
+            # Una negativa explicita permite elegir otro contacto local conocido.
+            conocidos = {
+                uid: (info[0], info[1])
+                for uid, info in getattr(mem, "contactos_recargadores", {}).items()
+            }
+            conocidos.update({
+                a["id"]: (tuple(a["pos"]), a["bateria"])
+                for a in percepcion.aliados_visible if a["tipo"] == "dron_recarga"
+            })
+            elegibles = [
+                uid for uid, (pos, bateria) in conocidos.items()
+                if uid not in auxilio["rechazados"] and bateria > UMBRAL_BATERIA_BAJA
+            ]
+            if elegibles:
+                destino = min(elegibles, key=lambda uid: (
+                    distancia_chebyshev(unidad.pos, conocidos[uid][0]), uid,
+                ))
+                enviado = self._enviar_auxilio(api, mem, destino, "REQUEST", conv_id, contenido)
+                if enviado:
+                    auxilio["rescatador"] = destino
+        elif not enviado:
+            datos = {
+                "performative": "REQUEST", "sender": unidad.id,
+                "conversation_id": conv_id, "ontology": self._ontologia_auxilio,
+                "content": contenido,
+            }
+            # El helper devuelve un ID o None; no activar espera al fallar.
+            destino = api.enviar_a_recargador_cercano("solicitud_recarga", datos)
+            if destino:
+                auxilio["rescatador"] = destino
+                self._contar_envio_auxilio(mem, self._ontologia_auxilio, contenido)
+                if hasattr(self, "_registrar_envio"):
+                    self._registrar_envio("REQUEST", self._ontologia_auxilio)
+                elif hasattr(self, "stats_comms"):
+                    stats = self.stats_comms
+                    stats["enviados"] += 1
+                    for tabla, clave in (("por_performativa", "REQUEST"),
+                                         ("por_ontologia", self._ontologia_auxilio)):
+                        stats[tabla][clave] = stats[tabla].get(clave, 0) + 1
+                else:
+                    self.mensajes_enviados += 1
+                enviado = True
+        if enviado:
+            auxilio["estado"] = "esperando_agree"
+            auxilio["hasta"] = tick + self._espera_agree
+        else:
+            auxilio["estado"] = "pendiente"
+            auxilio["reintentar_desde"] = tick + self._cooldown_auxilio
+        self._sincronizar_espera_auxilio(mem)
+
+    def _rescate_viable(self, unidad, percepcion, mem, pos):
+        if (unidad.tipo != "dron_recarga" or unidad.carga_recarga <= 0
+                or unidad.bateria <= UMBRAL_BATERIA_BAJA or percepcion.fase_final):
+            return False
+        ida = distancia_chebyshev(unidad.pos, pos)
+        vuelta = max(0, distancia_chebyshev(pos, percepcion.base_pos) - 2)
+        riesgo = self._riesgo_tormenta_segmento(unidad.pos, pos, mem, percepcion.tick)
+        return unidad.bateria > ida + vuelta + 6.0 * riesgo + UMBRAL_BATERIA_BAJA + 2
+
+    def _contenido_mision_auxilio(self, mision):
+        return {"incidente": mision["incidente"], "rover_id": mision["rover_id"],
+                "vence_rescate": mision["hasta"]}
+
+    def _terminar_mision_auxilio(self, unidad, api, mem, motivo):
+        mision = dict(mem.rescate_actual) if mem.rescate_actual else None
+        if not mision:
+            return
+        mem.rescates_cerrados[(mision["rover_id"], mision["conversation_id"])] = mem.tick_auxilio
+        mem.rescate_actual = None
+        contrato = getattr(mem, "contrato_actual", None)
+        # El contrato CNP ya enviara su resultado al administrador correlacionado.
+        contratado = contrato and contrato["tarea"]["tipo"] == "rescate"
+        if motivo != "completado" and not contratado and unidad.bateria > 1.5:
+            self._enviar_auxilio(
+                api, mem, mision["rover_id"], "FAILURE", mision["conversation_id"],
+                {**self._contenido_mision_auxilio(mision), "motivo": motivo},
+            )
+
+    def _aceptar_mision_auxilio(self, unidad, percepcion, api, mem, conv_id, contenido):
+        rover, pos = contenido["rover_id"], tuple(contenido["pos"])
+        hasta = contenido.get("vence_rescate", percepcion.tick + self._plazo_auxilio)
+        incidente = contenido.get("incidente", conv_id)
+        mision = dict(mem.rescate_actual) if mem.rescate_actual else None
+        if not self._rescate_viable(unidad, percepcion, mem, pos):
+            return False
+        if mision and (mision["rover_id"] != rover or mision["incidente"] != incidente):
+            return False
+        if mision and contenido.get("solicitado_tick", 0) < mision["solicitado_tick"]:
+            return True  # Incidente valido, intento antiguo: no reescribir la mision.
+        if not mision:
+            mision = {"rover_id": rover, "pos": pos, "incidente": incidente,
+                      "hasta": hasta, "agree_tick": -999, "ultima_accion": None}
+        if (mision.get("conversation_id") == conv_id
+                and percepcion.tick - mision["agree_tick"] < 8):
+            return True
+        mision["conversation_id"] = conv_id
+        mision["solicitado_tick"] = contenido.get("solicitado_tick", percepcion.tick)
+        mision["pos"] = pos
+        mision["hasta"] = min(mision["hasta"], hasta)
+        enviado = self._enviar_auxilio(
+            api, mem, rover, "AGREE", conv_id,
+            {**self._contenido_mision_auxilio(mision), "rescatista": unidad.id},
+        )
+        if not enviado:
+            return False
+        mision["agree_tick"] = percepcion.tick
+        mem.rescate_actual = mision
+        mem.ticks_en_rescate = 0
+        return True
+
+    def _recibir_auxilio(self, unidad, percepcion, api, mem, emisor, performativa,
+                         conv_id, contenido):
+        if (not isinstance(contenido, dict) or not isinstance(conv_id, str) or not conv_id
+                or not isinstance(emisor, str) or not emisor.startswith(self.letra + "_")):
+            return
+        if performativa == "REQUEST" and unidad.tipo == "dron_recarga":
+            inicio, fin = contenido.get("solicitado_tick"), contenido.get("vence_rescate")
+            pos = contenido.get("pos")
+            incidente = contenido.get("incidente")
+            if (contenido.get("rover_id") != emisor or not emisor.startswith(self.letra + "_rover_")
+                    or not isinstance(incidente, str) or not incidente
+                    or type(inicio) is not int or type(fin) is not int
+                    or not inicio <= percepcion.tick <= fin <= inicio + self._plazo_auxilio
+                    or not isinstance(pos, (list, tuple)) or len(pos) != 2
+                    or any(type(pos[i]) is not int or not 0 <= pos[i] < self.grid_size[i]
+                           for i in (0, 1))
+                    or (emisor, conv_id) in mem.rescates_cerrados):
+                return
+            if not self._aceptar_mision_auxilio(
+                    unidad, percepcion, api, mem, conv_id, contenido):
+                clave = (emisor, conv_id)
+                if clave not in mem.rescates_cerrados and unidad.bateria > 1.5:
+                    self._enviar_auxilio(
+                        api, mem, emisor, "FAILURE", conv_id,
+                        {"incidente": incidente, "rover_id": emisor,
+                         "motivo": "ocupado_o_inviable"},
+                    )
+                    mem.rescates_cerrados[clave] = percepcion.tick
+        elif unidad.tipo == "rover" and performativa in ("AGREE", "FAILURE"):
+            auxilio = mem.auxilio
+            if (not auxilio or conv_id != auxilio.get("conversation_id")
+                    or contenido.get("incidente") != auxilio["incidente"]
+                    or contenido.get("rover_id") != unidad.id
+                    or emisor != auxilio.get("rescatador")
+                    or auxilio["estado"] not in ("esperando_agree", "confirmado")):
+                return
+            if performativa == "FAILURE":
+                self._reintentar_auxilio(mem, percepcion.tick, "failure")
+            elif auxilio["estado"] == "esperando_agree":
+                hasta = contenido.get("vence_rescate")
+                if type(hasta) is not int or not percepcion.tick <= hasta <= percepcion.tick + 120:
+                    return
+                auxilio["estado"] = "confirmado"
+                auxilio["hasta"] = hasta
+                self._sincronizar_espera_auxilio(mem)
+
+    def _accion_dron_auxilio(self, unidad, percepcion, api, mem):
+        mision = mem.rescate_actual
+        if not mision:
+            return None
+        pos = mision["pos"]
+        aliado = next((a for a in percepcion.aliados_visible
+                       if a["id"] == mision["rover_id"]), None)
+        if aliado:
+            if aliado["bateria"] > UMBRAL_BATERIA_BAJA and aliado["estado"] != "esperando_recarga":
+                self._terminar_mision_auxilio(unidad, api, mem, "completado")
+                return None
+            pos = tuple(aliado["pos"])
+            mision["pos"] = pos
+        elif distancia_chebyshev(unidad.pos, pos) <= 5:
+            self._terminar_mision_auxilio(unidad, api, mem, "objetivo_ausente")
+            return None
+        if not self._rescate_viable(unidad, percepcion, mem, pos):
+            self._terminar_mision_auxilio(unidad, api, mem, "energia_insuficiente")
+            return None
+        if distancia_chebyshev(unidad.pos, pos) <= 1:
+            mision["ultima_accion"] = "recargar_aliado"
+            return ("recargar_aliado", mision["rover_id"])
+        mision["ultima_accion"] = "mover"
+        return ("mover", *self._paso_seguro(unidad.pos, pos, mem, percepcion.tick))
+
+
+class EquipoB(_RescatesMixin, EquipoBase):
     """
     Facción RAVAGERS: recolección masiva de hielo con Blitz Central Agresivo,
     encadenamiento 5/5, FIPA-ACL ultra-ligero y Modo Reposo de conservación.
     """
 
+    _ontologia_auxilio = "rescue-ops"
+
     nombre: str = "RAVAGERS"
+
+    def _subastar_auxilio(self, unidad, percepcion, api, mem, contenido):
+        return None
 
     def __init__(self) -> None:
         super().__init__()
@@ -253,6 +571,8 @@ class EquipoB(EquipoBase):
         conv_id: str,
         content: Dict[str, Any],
     ) -> bool:
+        if not self._permite_envio_auxilio(mem, ontology, content):
+            return False
         datos = {
             "performative": performative,
             "sender": mem.uid,
@@ -263,6 +583,7 @@ class EquipoB(EquipoBase):
         }
         ok = api.enviar_mensaje(dest_id, f"{ontology}:{performative}", datos)
         if ok:
+            self._contar_envio_auxilio(mem, ontology, content)
             self.mensajes_enviados += 1
         return ok
 
@@ -306,32 +627,11 @@ class EquipoB(EquipoBase):
                     ):
                         mem.objetivo_restos = {"id": rid, "pos": rpos}
 
-            elif ont == "rescue-ops":
-                if perf == "REQUEST" and unidad.tipo == "dron_recarga":
-                    rover_id = content.get("rover_id", emisor)
-                    rpos = tuple(content["pos"])
-                    if mem.rescate_actual is None and unidad.carga_recarga > 0:
-                        mem.rescate_actual = {"rover_id": rover_id, "pos": rpos}
-                        mem.ticks_en_rescate = 0
-                        if unidad.bateria > 12.0:
-                            self._enviar_acl_directo(
-                                api,
-                                mem,
-                                rover_id,
-                                "AGREE",
-                                "rescue-ops",
-                                conv_id,
-                                {"rover_id": rover_id, "rescatista": unidad.id},
-                            )
-                elif perf == "AGREE" and unidad.tipo == "rover":
-                    mem.esperando_agree = False
-                elif perf == "FAILURE" and unidad.tipo == "rover":
-                    mem.esperando_agree = False
-                    mem.ultimo_ping_recarga = -999
+            elif ont == self._ontologia_auxilio:
+                self._recibir_auxilio(
+                    unidad, percepcion, api, mem, emisor, perf, conv_id, content
+                )
 
-    # -------------------------------------------------------------------------
-    # Navegación segura y evasión de tormentas
-    # -------------------------------------------------------------------------
     def _punto_perimetro_base(self, pos: Tuple[int, int], base_pos: Tuple[int, int]) -> Tuple[int, int]:
         w, h = self.grid_size
         bx, by = base_pos
@@ -479,37 +779,14 @@ class EquipoB(EquipoBase):
         tick = percepcion.tick
         if unidad.tipo == "rover":
             if unidad.estado == "esperando_recarga" or unidad.bateria <= UMBRAL_BATERIA_BAJA:
-                if not mem.esperando_agree and tick - mem.ultimo_ping_recarga >= 24:
-                    mem.ultimo_ping_recarga = tick
-                    mem.esperando_agree = True
-                    datos = {
-                        "performative": "REQUEST",
-                        "sender": unidad.id,
-                        "conversation_id": f"rescue_{unidad.id}_{tick}",
-                        "ontology": "rescue-ops",
-                        "content": {"rover_id": unidad.id, "pos": unidad.pos},
-                        "rover_id": unidad.id,
-                        "pos": unidad.pos,
-                    }
-                    if api.enviar_a_recargador_cercano("rescue-ops:REQUEST", datos):
-                        self.mensajes_enviados += 1
+                self._solicitar_auxilio(unidad, percepcion, api, mem)
                 if unidad.estado != "esperando_recarga":
                     return ("solicitar_recarga",)
                 return ("esperar",)
             return None
 
         if unidad.bateria <= UMBRAL_BATERIA_BAJA:
-            if unidad.tipo == "dron_recarga" and mem.rescate_actual is not None:
-                self._enviar_acl_directo(
-                    api,
-                    mem,
-                    mem.rescate_actual["rover_id"],
-                    "FAILURE",
-                    "rescue-ops",
-                    f"fail_{unidad.id}_{tick}",
-                    {"motivo": "bateria_baja"},
-                )
-                mem.rescate_actual = None
+
             if percepcion.base_aliada_cerca:
                 return ("recargar_en_base",)
             dest = self._punto_perimetro_base(unidad.pos, percepcion.base_pos)
@@ -661,6 +938,11 @@ class EquipoB(EquipoBase):
         self, unidad: UnidadVista, percepcion: Percepcion, api: Any, mem: _MemoriaRavager
     ) -> Tuple[Any, ...]:
         tick = percepcion.tick
+        if mem.rescate_actual:
+            accion_auxilio = self._accion_dron_auxilio(unidad, percepcion, api, mem)
+            if accion_auxilio is not None:
+                return accion_auxilio
+
         if unidad.carga_recarga <= 0:
             mem.rescate_actual = None
             if percepcion.base_aliada_cerca:
@@ -674,33 +956,6 @@ class EquipoB(EquipoBase):
             if ev is not None:
                 return ("mover", ev[0], ev[1])
             return ("esperar",)
-
-        rescate = mem.rescate_actual
-        if rescate is not None:
-            r_id = rescate["rover_id"]
-            r_pos = tuple(rescate["pos"])
-            mem.ticks_en_rescate += 1
-            if distancia_chebyshev(unidad.pos, r_pos) <= 5:
-                aliado = next((a for a in percepcion.aliados_visible if a["id"] == r_id), None)
-                if aliado is None or aliado["estado"] != "esperando_recarga":
-                    mem.rescate_actual = None
-                    rescate = None
-                else:
-                    r_pos = tuple(aliado["pos"])
-                    rescate["pos"] = r_pos
-
-            if rescate is not None:
-                if distancia_chebyshev(unidad.pos, r_pos) <= 1:
-                    mem.rescate_actual = None
-                    return ("recargar_aliado", r_id)
-                if mem.ticks_en_rescate > 120:
-                    self._enviar_acl_directo(
-                        api, mem, r_id, "FAILURE", "rescue-ops", f"to_{unidad.id}_{tick}", {"motivo": "timeout"}
-                    )
-                    mem.rescate_actual = None
-                else:
-                    dx, dy = self._paso_seguro(unidad.pos, r_pos, mem, tick)
-                    return ("mover", dx, dy)
 
         if not percepcion.base_aliada_cerca:
             dest = self._punto_perimetro_base(unidad.pos, percepcion.base_pos)
@@ -888,6 +1143,7 @@ class EquipoB(EquipoBase):
 
             mem = self._mem_privada(unidad)
             self._actualizar_percepcion(unidad, percepcion, mem)
+            self._preparar_auxilio(unidad, percepcion, api, mem)
             self._procesar_mensajes(unidad, percepcion, api, mem)
 
             accion_bat = self._manejar_bateria_baja_r(unidad, percepcion, api, mem)

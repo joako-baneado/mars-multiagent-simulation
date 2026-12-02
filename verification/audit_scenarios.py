@@ -14,6 +14,7 @@ from pathlib import Path
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 from equipoA import EquipoA
+from equipoB import EquipoB
 from equipoC import EquipoC
 from equipoD import EquipoD
 from tests.fixtures import InstrumentedAPI, make_perception, make_unit, make_world
@@ -22,7 +23,7 @@ from verification.integrity import verify_templates
 
 def rescue_without_recipient():
     observations = {}
-    for cls, letter in ((EquipoA, "A"), (EquipoC, "C"), (EquipoD, "D")):
+    for cls, letter in ((EquipoA, "A"), (EquipoB, "B"), (EquipoC, "C"), (EquipoD, "D")):
         eq = cls()
         eq.inicializar(letter, (0, 0), (60, 45))
         unit = make_unit(f"{letter}_rover_5", bateria=20, estado="esperando_recarga")
@@ -34,6 +35,7 @@ def rescue_without_recipient():
                     if a.method == "enviar_a_recargador_cercano"]
         observations[letter] = {
             "attempts": len(requests), "actions": actions,
+            "state": eq._agentes[unit.id].auxilio["estado"],
             "historical_symptom_observed": len(requests) == 1,
         }
     return observations

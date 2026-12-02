@@ -102,7 +102,7 @@ flowchart LR
 
 ## Instalación y Uso
 
-### Verificación automatizada (P01–P02)
+### Verificación automatizada
 
 ```bash
 python -m verification.integrity
@@ -119,6 +119,9 @@ Consulta [el alcance y los comandos](docs/VERIFICACION.md) y los
 [P02](docs/P02_CONTRATOS.md) corrige la ejecución y el ciclo de vida de contratos
 en A/C/D. Los informes y resultados experimentales anteriores corresponden al
 código previo; se regenerarán en P13/P14.
+
+[Las solicitudes de rescate](docs/RESCATES_FIABLES.md) ahora tienen reintentos,
+confirmaciones correlacionadas, deduplicación y presupuesto energético en A/B/C/D.
 
 ### 1. Requisitos e instalación
 
