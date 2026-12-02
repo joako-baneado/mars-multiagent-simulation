@@ -4,7 +4,9 @@ Esta suite comprueba integración y herramientas de evaluación. **Que pase no
 significa que las seis sesiones estén aprobadas.** Incluye regresiones de
 [contratos](P02_CONTRATOS.md) y [rescates fiables](RESCATES_FIABLES.md).
 También cubre [reservas distribuidas](RESERVAS_TAREAS.md) y la matriz
-[A/B/C/D × hielo/restos/rescate](SUBASTAS_FACCIONES.md). Los demás requisitos
+[A/B/C/D × hielo/restos/rescate](SUBASTAS_FACCIONES.md). La verificación de
+[memoria fresca y cobertura por rol](MEMORIA_COBERTURA.md) añade mensajes
+reordenados, agotamiento, tormentas y medición externa. Los demás requisitos
 siguen pendientes en los planes posteriores.
 
 ## Comandos
