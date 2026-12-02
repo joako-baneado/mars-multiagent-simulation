@@ -1,9 +1,9 @@
 # Verificación base (P01)
 
 Esta suite comprueba integración y herramientas de evaluación. **Que pase no
-significa que las seis sesiones estén aprobadas.** P02 añade regresiones de
-ejecución de contratos; los demás fallos de la auditoría siguen en los planes
-P03–P14. Véase [el alcance de P02](P02_CONTRATOS.md).
+significa que las seis sesiones estén aprobadas.** Incluye regresiones de
+[contratos](P02_CONTRATOS.md) y [rescates fiables](RESCATES_FIABLES.md).
+Los demás fallos siguen pendientes en los planes de reservas y posteriores.
 
 ## Comandos
 
@@ -98,7 +98,7 @@ el defecto como comportamiento deseable ni usa expectedFailure para ocultarlo.
 | Escenario | Reproducción preservada | Plan de corrección |
 |---|---|---|
 | Adjudicación remota de A | Veta (20,20), 5 unidades, ahora mediante subasta completa: se recuerda y ejecuta | P02 corregido y cubierto por regresiones |
-| Auxilio sin recargador A/C/D | Decisiones en ticks 100, 140 y 200; solo un intento de solicitud | P03 |
+| Auxilio sin recargador A/B/C/D | Decisiones en ticks 100, 140 y 200; ahora tres intentos y ninguna espera falsa | Corregido y cubierto por regresiones de rescate |
 | Empate en veta pequeña de A | Dos rovers en (4,4) hacia una veta de 1 unidad en (6,4) | P04 |
 
 La reproducción lenta de gobernanza y latencia de la auditoría se conserva como

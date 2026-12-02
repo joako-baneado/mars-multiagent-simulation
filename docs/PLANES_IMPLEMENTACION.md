@@ -1,6 +1,6 @@
 # Planes de implementación — Mars Multiagent Simulation
 
-Estado: P01 fusionado (PR #1). P02 implementado y verificado; pendiente de merge. P03-P14 pendientes.
+Estado: PR #1 y PR #2 fusionados; rescates implementados en revision. Planes siguientes pendientes.
 
 Repositorio: https://github.com/joako-baneado/mars-multiagent-simulation
 
@@ -41,8 +41,10 @@ Cada plan requiere la indicación de inicio o continuación del usuario según e
 
 ## Reglas técnicas comunes
 
-- Desde P02, usar prefijos segun el cambio: `fix/`, `feature/`, `refactor/`,
-  `test/`, `perf/` o `docs/`. No crear nuevas ramas con prefijo `codex/`.
+- Nuevas ramas: prefijo segun el cambio y exactamente tres palabras tras
+  la barra, separadas por guiones; sin numeracion ni identificadores de plan.
+  Ejemplo: `fix/solicitudes-rescate-fiables`. Conservar nombres historicos
+  de ramas ya fusionadas para mantener trazabilidad.
 - Aplicar las correcciones a A, B, C y D cuando corresponda. No considerar que
   una capacidad de otra facción satisface la rúbrica de una entrega distinta.
 - Conservar las identidades estratégicas siempre que no contradigan requisitos.
@@ -114,7 +116,7 @@ Rúbrica: S1, S3 y especialmente S4.
 
 ### P03 — Auxilio fiable y control del costo ACL
 
-Rama: `fix/p03-rescates-fiables`.
+Rama: `fix/solicitudes-rescate-fiables`.
 
 Trabajo:
 - En A/C/D, no bloquear reintentos cuando el envío no tuvo destinatario o falló.
@@ -136,7 +138,7 @@ Rúbrica: cumplimiento base, S3 y rescates de S4.
 
 ### P04 — Exclusividad y recuperación de tareas
 
-Rama: `fix/p04-reservas-distribuidas`.
+Rama: `fix/reservas-tareas-distribuidas`.
 
 Trabajo:
 - Resolver el empate auditado de dos rovers hacia una veta de una unidad mediante
@@ -161,7 +163,7 @@ Rúbrica: S4.
 
 ### P05 — Completar CNP en las cuatro facciones
 
-Rama: `feature/p05-cnp-cuatro-facciones`.
+Rama: `feature/subastas-cuatro-facciones`.
 
 Trabajo:
 - Implementar en B CNP para hielo, restos y despacho de recargadores; conservar
@@ -183,7 +185,7 @@ Rúbrica: S3 y S4.
 
 ### P06 — Memoria fresca y exploración medible
 
-Rama: `fix/p06-memoria-y-cobertura`.
+Rama: `fix/memoria-cobertura-frescas`.
 
 Trabajo:
 - Completar avisos selectivos de agotamiento/consumo e invalidación de objetivos;
@@ -202,7 +204,7 @@ Rúbrica: S1 y S3.
 
 ### P07 — Roles obligatorios y FSM completas
 
-Rama: `fix/p07-roles-y-fsm`.
+Rama: `fix/roles-estados-obligatorios`.
 
 Trabajo:
 - Eliminar el abandono permanente de patrulla de exploradores y la inactividad
@@ -229,7 +231,7 @@ Rúbrica: cumplimiento base, S1 y S2.
 
 ### P08 — Utilidad y navegación con costos energéticos justificados
 
-Rama: `fix/p08-utilidad-energetica`.
+Rama: `fix/utilidad-costos-energeticos`.
 
 Trabajo:
 - Alinear las utilidades con ganancia extraíble, carga disponible, costo estimado de
@@ -249,7 +251,7 @@ Rúbrica: S2.
 
 ### P09 — Gobernanza recuperable y elección social en B
 
-Rama: `feature/p09-gobernanza-resiliente`.
+Rama: `feature/gobierno-colectivo-resiliente`.
 
 Trabajo:
 - Añadir en B elección social periódica Condorcet/Copeland con al menos las políticas
@@ -269,7 +271,7 @@ Rúbrica: S5.
 
 ### P10 — Propagación verificable de políticas
 
-Rama: `feature/p10-difusion-politicas`.
+Rama: `feature/difusion-politicas-colectivas`.
 
 Trabajo:
 - Difundir la política ganadora a las unidades mediante api con fan-out, TTL/hops,
@@ -290,7 +292,7 @@ Rúbrica: S3 y S5.
 
 ### P11 — Evaluación reglamentaria con 400 unidades
 
-Rama: `test/p11-evaluacion-400-unidades`.
+Rama: `test/evaluacion-cuatrocientas-unidades`.
 
 Trabajo:
 - Consolidar fixtures/subclases de evaluación externas al motor para 60 rovers,
@@ -312,7 +314,7 @@ Rúbrica: cumplimiento base, S2, S6 y evidencia competitiva.
 
 ### P12 — Optimización y validación estricta de latencia
 
-Rama: `perf/p12-presupuesto-latencia`.
+Rama: `perf/presupuesto-latencia-estricto`.
 
 Trabajo:
 - Perfilar el código final de P02–P11 y localizar picos por rol, módulo y tick.
@@ -334,7 +336,7 @@ Rúbrica: S6.
 
 ### P13 — Experimentos reproducibles y conclusiones sustentadas
 
-Rama: `test/p13-experimentos-reproducibles`.
+Rama: `test/experimentos-resultados-reproducibles`.
 
 Trabajo:
 - Hacer que comandos documentados generen JSON, tablas y figuras desde la misma
@@ -358,7 +360,7 @@ Rúbrica: evidencia experimental de S1–S6 y soporte al desempeño competitivo.
 
 ### P14 — Informe, empaquetado y cierre de la rúbrica
 
-Rama: `docs/p14-informe-y-entrega`.
+Rama: `docs/informe-entrega-verificados`.
 
 Trabajo:
 - Reescribir documentación de cada entrega con estructura explícita por seis sesiones.
@@ -398,16 +400,16 @@ actualizar el registro antes de continuar.
 | Plan | Estado | Rama | PR / commit |
 |---|---|---|---|
 | P01 | Fusionado | codex/p01-base-verificacion | [PR #1](https://github.com/joako-baneado/mars-multiagent-simulation/pull/1) |
-| P02 | Implementado; pendiente de revision y merge | fix/p02-ejecucion-contratos | PR asociado a esta rama |
-| P03 | Pendiente | fix/p03-rescates-fiables | — |
-| P04 | Pendiente | fix/p04-reservas-distribuidas | — |
-| P05 | Pendiente | feature/p05-cnp-cuatro-facciones | — |
-| P06 | Pendiente | fix/p06-memoria-y-cobertura | — |
-| P07 | Pendiente | fix/p07-roles-y-fsm | — |
-| P08 | Pendiente | fix/p08-utilidad-energetica | — |
-| P09 | Pendiente | feature/p09-gobernanza-resiliente | — |
-| P10 | Pendiente | feature/p10-difusion-politicas | — |
-| P11 | Pendiente | test/p11-evaluacion-400-unidades | — |
-| P12 | Pendiente | perf/p12-presupuesto-latencia | — |
-| P13 | Pendiente | test/p13-experimentos-reproducibles | — |
-| P14 | Pendiente | docs/p14-informe-y-entrega | — |
+| P02 | Fusionado | fix/p02-ejecucion-contratos | [PR #2](https://github.com/joako-baneado/mars-multiagent-simulation/pull/2) |
+| P03 | Implementado; pendiente de revision y merge | fix/solicitudes-rescate-fiables | PR asociado a esta rama |
+| P04 | Pendiente | fix/reservas-tareas-distribuidas | — |
+| P05 | Pendiente | feature/subastas-cuatro-facciones | — |
+| P06 | Pendiente | fix/memoria-cobertura-frescas | — |
+| P07 | Pendiente | fix/roles-estados-obligatorios | — |
+| P08 | Pendiente | fix/utilidad-costos-energeticos | — |
+| P09 | Pendiente | feature/gobierno-colectivo-resiliente | — |
+| P10 | Pendiente | feature/difusion-politicas-colectivas | — |
+| P11 | Pendiente | test/evaluacion-cuatrocientas-unidades | — |
+| P12 | Pendiente | perf/presupuesto-latencia-estricto | — |
+| P13 | Pendiente | test/experimentos-resultados-reproducibles | — |
+| P14 | Pendiente | docs/informe-entrega-verificados | — |
