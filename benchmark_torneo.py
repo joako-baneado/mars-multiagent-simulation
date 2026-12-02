@@ -335,8 +335,8 @@ def correr_pruebas_rapidas() -> None:
 
     prof_c = res["por_nombre"]["COLMENA"]["profiling"]
     prof_d = res["por_nombre"]["CUERVO"]["profiling"]
-    assert prof_c["vickrey"]["cfp_lote_enviados"] > 0 or prof_c["comms"]["lotes_emitidos"] > 0, (
-        "COLMENA debe ejecutar subastas Vickrey / lotes"
+    assert prof_c["cnp"]["cfp_lote_enviados"] > 0, (
+        "COLMENA debe emitir CFP reales de CNP por lotes"
     )
     assert (
         prof_d["cnp"]["cfp_hielo"] + prof_d["cnp"]["cfp_carrona"] + prof_d["cnp"]["cfp_rescate"]
@@ -350,7 +350,7 @@ def correr_pruebas_rapidas() -> None:
             f"Hielo={fila['recursos']:3d} | Bat={fila['bateria']:6.1f}% | "
             f"Act={fila['activas']:2d} | max_ms={p.get('max_ms', 0.0):.2f}"
         )
-    print(f"    COLMENA -> lotes={prof_c['comms']['lotes_emitidos']}, vickrey={prof_c['vickrey']}, votaciones={prof_c['votaciones']}")
+    print(f"    COLMENA -> lotes={prof_c['comms']['lotes_emitidos']}, cnp={prof_c['cnp']}, votaciones={prof_c['votaciones']}")
     print(f"    CUERVO  -> cnp={prof_d['cnp']}, hook_d={prof_d['hook_d']}, votaciones={prof_d['votaciones']}")
 
 
