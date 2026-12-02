@@ -163,3 +163,21 @@ escenarios con posiciones fijas y una primera versión congelada. El observador 
 benchmark registra por separado adopción con movimiento real, sin excluir a las
 unidades que aún conservan versiones anteriores. Parámetros, plazos condicionales
 y resultados: [DIFUSION_POLITICAS.md](DIFUSION_POLITICAS.md).
+
+## Evaluación reglamentaria de población (P11)
+
+`python -m unittest tests.test_population_evaluation -v` añade doce pruebas de
+población exacta 60/30/10 por facción, conteos de muertas, integridad de métodos
+heredados, agotamiento y fase final completos en fixtures controlados, cortes sin
+ranking final, exposición a las cuatro esquinas por semilla y observación del hook
+nativo de la letra D. La batería completa suma 177 pruebas.
+
+`benchmark_torneo.py --full` usa 400 unidades y ejecuta las cuatro rotaciones de cada
+semilla, en serie. Solo los bloques enteramente finalizados tienen clasificaciones
+finales locales; un límite de seguridad devuelve código 2 y conserva los rankings
+provisionales. Las 200 unidades requieren `--compat200`. El test de CLI comprueba
+cuatro archivos de partida y un bloque incompleto sin victorias fabricadas.
+
+La opción `--check-latency` exige máximos internos <40 ms para A/B/C/D; los tests de
+población y cierre no certifican latencia. El benchmark externo oficial sigue
+pendiente. Véase [EVALUACION_400.md](EVALUACION_400.md).
