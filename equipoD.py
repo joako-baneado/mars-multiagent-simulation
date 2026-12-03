@@ -253,6 +253,7 @@ class MemoriaCuervo:
 
     subastas_activas: Dict[str, SubastaCuervo] = field(default_factory=dict)
     reservas_ajenas: Dict[Any, int] = field(default_factory=dict)
+    ultimo_cnp_tick: int = -1000
 
     politica_actual: PoliticaTactica = PoliticaTactica.FLANQUEO_SIGILOSO
     politica_epoch: int = 0
@@ -3464,14 +3465,32 @@ class EquipoD(_GobiernoMixin, _EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _
             return ("mover", dx, dy)
         return None
 
+    def _contencion_cnp_local(
+        self, mem: MemoriaCuervo, pos: Tuple[int, int], tick: int, radio: int = 16
+    ) -> int:
+        return sum(
+            1
+            for info in mem.contactos_rovers.values()
+            if info[2] == "activo"
+            and info[1] > UMBRAL_BATERIA_BAJA + 10.0
+            and tick - info[3] <= 40
+            and distancia_chebyshev(pos, info[0]) <= radio
+        )
+
     def _evaluar_restos_y_reportar(
         self, unidad: UnidadVista, percepcion: Percepcion, api: Any, mem: MemoriaCuervo
     ) -> Optional[Tuple[Any, ...]]:
         tick = percepcion.tick
 
         if unidad.tipo in ("dron_explorador", "dron_recarga"):
+            puede_cnp = (
+                unidad.bateria > mem.umbral_retorno_rol + 4.0
+                and tick - mem.ultimo_cnp_tick >= 24
+            )
             if percepcion.hielo_visible and not percepcion.fase_final:
-                umbral = 4 if mem.politica_actual == PoliticaTactica.AHORRO_EVASIVO else 3
+                es_ahorro = mem.politica_actual == PoliticaTactica.AHORRO_EVASIVO
+                umbral = 4 if es_ahorro else 3
+                cooldown_hielo = 460 if es_ahorro else 360
                 candidatos = sorted(
                     [h for h in percepcion.hielo_visible if h[2] >= umbral],
                     key=lambda h: (-h[2], distancia_chebyshev(unidad.pos, (h[0], h[1]))),
@@ -3489,9 +3508,15 @@ class EquipoD(_GobiernoMixin, _EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _
                     if riv_cerca >= 2:
                         self.stats_comms["bloqueados_presion"] += 1
                         continue
-                    if self._pasa_filtro(mem, ("hielo", pos), tick, cooldown=360):
-                        if cant >= 4 and distancia_chebyshev(pos, percepcion.base_pos) <= 32:
-                            self._iniciar_subasta_cnp(
+                    if self._pasa_filtro(mem, ("hielo", pos), tick, cooldown=cooldown_hielo):
+                        lanzado_cnp = False
+                        if (
+                            cant >= 4
+                            and puede_cnp
+                            and distancia_chebyshev(pos, percepcion.base_pos) <= 32
+                            and self._contencion_cnp_local(mem, pos, tick, radio=16) >= 2
+                        ):
+                            lanzado_cnp = self._iniciar_subasta_cnp(
                                 unidad,
                                 percepcion,
                                 api,
@@ -3500,7 +3525,9 @@ class EquipoD(_GobiernoMixin, _EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _
                                 ("hielo", pos),
                                 {"pos": pos, "cantidad": cant},
                             )
-                        elif cant >= 3:
+                            if lanzado_cnp:
+                                mem.ultimo_cnp_tick = tick
+                        if not lanzado_cnp and cant >= umbral:
                             self._enviar_acl_helper(
                                 api,
                                 mem,
@@ -3521,10 +3548,12 @@ class EquipoD(_GobiernoMixin, _EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _
                 comb = int(restos.get("combustible", 10))
                 if (
                     comb >= 20
+                    and puede_cnp
                     and distancia_chebyshev(rpos, percepcion.base_pos) <= 32
+                    and self._contencion_cnp_local(mem, rpos, tick, radio=16) >= 2
                     and self._pasa_filtro(mem, ("restos", rid), tick, cooldown=340)
                 ):
-                    self._iniciar_subasta_cnp(
+                    if self._iniciar_subasta_cnp(
                         unidad,
                         percepcion,
                         api,
@@ -3537,7 +3566,8 @@ class EquipoD(_GobiernoMixin, _EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _
                             "combustible": comb,
                             "equipo": restos.get("equipo", self.letra),
                         },
-                    )
+                    ):
+                        mem.ultimo_cnp_tick = tick
             return None
 
         return None

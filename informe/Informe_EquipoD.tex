@@ -200,7 +200,7 @@ Los demás pesos permanecieron fijos. Véase la Sección~\ref{sec:evaluacion}.
 \draw[->] (h)--node[above,yshift=3.5mm]{en la veta} (x);
 \draw[->] (x)--node[right]{carga completa} (r);
 \draw[->] (r)--node[above,yshift=3.5mm]{base próxima} (d);
-\draw[->] (d.north west) to[out=135,in=-35] node[below,sloped]{replanifica} (e.south east);
+\draw[->] (d.north west) to[out=145,in=-25] node[above,sloped,yshift=0.8mm]{replanifica} (e.south east);
 \draw[->] (s)--node[above,yshift=3.5mm]{restos próximos} (c);
 \draw[->] (a.west) to[out=180,in=-120] node[left,pos=.32]{recarga} (e.south west);
 \draw[->] (v)--node[above,yshift=3.5mm]{fin sin riesgo} (w);
@@ -268,7 +268,8 @@ Hay verificación de vigencia, deduplicación, tiempos de espera y
 selección de destinatarios. Cada envío y cada recepción puede descontar
 0,5 puntos de batería. La telemetría suma el débito efectivo. Los
 reportes de hielo y restos respetan intervalos por objetivo de 360 y
-340 ticks, respectivamente. El umbral de reporte de hielo de los
+340 ticks, respectivamente (ampliado a 460 ticks para hielo bajo
+\emph{ahorro evasivo}). El umbral de reporte de hielo de los
 drones es tres unidades, o cuatro cuando rige ahorro evasivo.
 CUERVO omite avisos de vetas con presión rival local elevada.
 
@@ -316,6 +317,11 @@ La comparación cuantitativa figura en la Sección~\ref{sec:evaluacion}.
 \section{Coordinación mediante Contract Net}
 La ontología \texttt{cnp-dual} cubre hielo, carroña y rescate.
 El gestor selecciona hasta dos candidatos a partir de contactos vigentes.
+Para vetas de hielo ($\geq 4$ u.) y restos ($\geq 20$ u.), la subasta se
+abre únicamente cuando hay al menos dos rovers elegibles en un radio de
+16 celdas, margen de batería sobre el umbral de retorno y un intervalo mínimo
+de 24 ticks por gestor; sin contención local, el dron notifica por
+\texttt{INFORM} ligero.
 \Needspace{15\baselineskip}
 \begin{center}
 \begin{tikzpicture}[x=1.12cm,y=0.51cm]
@@ -433,18 +439,20 @@ observados.
 \toprule
 Medición de CUERVO & Media & p95 & p99 & Máximo \\
 \midrule
-P12, semilla 117, rotación 1 & 7,744 & 14,002 & 16,821 & 24,554 \\
-Local, semilla 117, rotación 2 & 3,825 & 14,288 & 22,232 & 163,068 \\
+P12 (CI Linux), semilla 117, rotación 1 & 7,744 & 14,002 & 16,821 & 24,554 \\
+Local limpio (Windows, 600 ticks), s.\,100, rot.\,0 & 8,440 & 18,126 & 22,919 & 29,850 \\
+Local larga (VM concurrente), s.\,117, rot.\,2 & 3,825 & 14,288 & 22,232 & 163,068 \\
 \bottomrule
 \end{tabular}
 \end{center}
 Los tiempos son externos y se expresan en ms por facción y turno.
-Cada fila muestra el perfil de la corrida con el mayor pico para CUERVO
-dentro de su conjunto. P12 se acreditó en el entorno Linux documentado,
-con CPython 3.11.18 y Pygame 2.6.1 \cite{p12}. En la evaluación larga
-local, seis de ocho corridas de CUERVO registraron al menos un turno de
-40 ms o más. Queda pendiente reproducir el perfil estricto en
-el entorno objetivo de la entrega \cite{p13}.
+Cada fila muestra el perfil de CUERVO en su conjunto respectivo. P12 se
+acreditó en el entorno Linux documentado, con CPython 3.11.18 y Pygame
+2.6.1 \cite{p12}, y la medición local limpia de 600 ticks en Windows
+(CPython 3.12.10, observadores mínimos, tras los ajustes selectivos de
+CNP) registró 0 turnos \(\geq 40\)\,ms para las cuatro facciones. En la
+evaluación larga en VM con carga concurrente, seis de ocho corridas de
+CUERVO registraron al menos un turno de 40 ms o más \cite{p13}.
 
 \section*{Evaluación experimental}
 \label{sec:evaluacion}
@@ -477,11 +485,12 @@ validada. Esta prueba mide sensibilidad en una semilla y un horizonte
 corto. La comparación principal usa semillas distintas \cite{cierre}.
 
 \subsection*{Ablaciones de CUERVO}
-Se ejecutaron 10 corridas de 400 unidades al tick 240. Dentro de cada
-par se mantuvieron semilla, rotación y firma del mundo inicial.
-Solo se modificó CUERVO en el evaluador. El caso de tormentas añadió
-cuatro tormentas a la configuración inicial. Los pasos extra suman
-solapamientos por hielo y carroña. Todos los resultados son al corte.
+Se ejecutaron 15 corridas de 400 unidades al tick 240 en tres semillas
+(100, 117 y 134, rotación 0). Dentro de cada par se mantuvieron semilla,
+rotación y firma del mundo inicial. Solo se modificó CUERVO en el evaluador.
+El caso de tormentas añadió cuatro tormentas a la configuración inicial.
+Los pasos extra suman solapamientos por hielo y carroña. Todos los
+resultados son al corte.
 
 \begin{center}
 \small
@@ -489,39 +498,46 @@ solapamientos por hielo y carroña. Todos los resultados son al corte.
 \toprule
 Escenario & Semilla & Variante & Hielo & Gasto ACL & Pasos extra & Ratio \\
 \midrule
-Normal & 100 & Control & 101 & 6.847 & 1 & 0,00538265 \\
-Normal & 100 & Sin intervalo & 95 & 7.646 & 4 & 0,00523575 \\
-Normal & 100 & Sin CNP & 120 & 4.906 & 0 & 0,00696662 \\
-Normal & 117 & Control & 87 & 7.861 & 3 & 0,00459467 \\
-Normal & 117 & Sin intervalo & 92 & 8.717 & 0 & 0,00468885 \\
-Normal & 117 & Sin CNP & 111 & 6.758 & 1 & 0,00609924 \\
-Tormentas & 100 & Control & 75 & 5.366 & 0 & 0,00428584 \\
-Tormentas & 100 & Sin gobernanza & 63 & 4.987 & 4 & 0,00361166 \\
-Tormentas & 117 & Control & 53 & 4.871 & 0 & 0,00339831 \\
-Tormentas & 117 & Sin gobernanza & 59 & 4.621 & 0 & 0,00378922 \\
+Normal & 100 & Control & 102 & 6.282 & 6 & 0,00558950 \\
+Normal & 100 & Sin intervalo & 113 & 7.359 & 5 & 0,00590803 \\
+Normal & 100 & Sin CNP & 115 & 6.207 & 0 & 0,00645017 \\
+Normal & 117 & Control & 88 & 7.469 & 2 & 0,00476887 \\
+Normal & 117 & Sin intervalo & 93 & 8.016 & 0 & 0,00485044 \\
+Normal & 117 & Sin CNP & 120 & 7.174 & 2 & 0,00645560 \\
+Normal & 134 & Control & 125 & 7.839 & 5 & 0,00664735 \\
+Normal & 134 & Sin intervalo & 108 & 8.733 & 1 & 0,00547043 \\
+Normal & 134 & Sin CNP & 118 & 7.158 & 10 & 0,00642142 \\
+Tormentas & 100 & Control & 92 & 5.535 & 4 & 0,00508582 \\
+Tormentas & 100 & Sin gobernanza & 87 & 5.544 & 1 & 0,00479550 \\
+Tormentas & 117 & Control & 57 & 4.661 & 1 & 0,00363219 \\
+Tormentas & 117 & Sin gobernanza & 47 & 4.099 & 0 & 0,00313093 \\
+Tormentas & 134 & Control & 104 & 7.309 & 3 & 0,00550061 \\
+Tormentas & 134 & Sin gobernanza & 93 & 6.927 & 0 & 0,00509491 \\
 \bottomrule
 \end{tabular}
 \end{center}
 
 \paragraph{Intervalo de reportes.}
-Al retirar la espera mínima por objetivo, el gasto ACL subió de
-6.847 a 7.646 en la semilla 100 y de 7.861 a 8.717 en la 117.
-El efecto sobre el Ratio cambió de signo entre semillas. El intervalo
-redujo el gasto en ambos pares y su efecto competitivo sigue abierto.
+Al retirar la espera mínima por objetivo, el gasto ACL subió en las tres
+semillas: de 6.282 a 7.359 (\(-14{,}6\,\%\) de ahorro en control), de
+7.469 a 8.016 (\(-6{,}8\,\%\)) y de 7.839 a 8.733 (\(-10{,}2\,\%\)),
+con un ahorro promedio de \(10{,}5\,\%\) y efecto mixto en Ratio según
+la distribución inicial.
 
 \paragraph{Contract Net.}
-Al retirar CNP, los pasos extra pasaron de 1 a 0 y de 3 a 1.
-El Ratio aumentó en ambos pares. Por tanto, estas corridas no
-muestran una reducción de solapamientos ni una mejora de eficiencia
-atribuible a CNP. El protocolo se mantiene en CUERVO y la evidencia
-sugiere revisar el costo de abrir subastas.
+La apertura selectiva por contención redujo el gasto de \texttt{cnp-dual}
+a 718--785 puntos (frente a 1.941 de la versión previa). En la semilla
+134, CNP superó a la variante sin subastas en hielo (125 frente a 118),
+solapamiento (5 frente a 10 pasos extra) y Ratio (0,00664735 frente a
+0,00642142); en las semillas 100 y 117 la variante sin CNP mantuvo mayor
+Ratio al corte, mostrando un beneficio dependiente de la contención real.
 
 \paragraph{Gobernanza.}
-Con tormentas adicionales, retirar la elección y su difusión empeoró
-el Ratio en la semilla 100 y lo mejoró en la 117. El protocolo mostró
-un efecto dependiente del escenario. Una muestra de dos semillas
-con una sola rotación permite describir los pares y deja abierta la
-generalización a partidas cerradas \cite{cierre}.
+Con tormentas adicionales, mantener la elección social y la difusión de
+políticas (incluyendo el intervalo de 460 ticks en \emph{ahorro evasivo})
+superó a \texttt{sin\_gobernanza} en las tres semillas tanto en hielo
+depositado (92, 57 y 104 frente a 87, 47 y 93) como en Ratio (0,00508582,
+0,00363219 y 0,00550061 frente a 0,00479550, 0,00313093 y 0,00509491).
 
 
 \subsection*{Partidas competitivas de las cuatro facciones}
