@@ -185,12 +185,12 @@ pendiente. Véase [EVALUACION_400.md](EVALUACION_400.md).
 
 ## Presupuesto estricto de latencia (P12)
 
-`python -m unittest tests.test_latency -v` añade 21 pruebas: máximo estricto,
+`python -m unittest tests.test_latency -v` añade 23 pruebas: máximo estricto,
 agregación por equipo/tick, calentamiento incluido, excepciones, geometría exacta
 con cachés privadas, rutas y viajes inviables, amortización local y extracción
 inmediata, vecinos y desempates, GC de solo lectura, restauración de wrappers,
 liberación del mundo sin esperar al GC y checkpoints incompletos sin aprobación.
-La batería completa suma 198 pruebas.
+La batería completa suma 200 pruebas.
 
 `python -m verification.latency_scenarios` mide ventanas con 400 unidades en serie,
 con y sin observadores de evaluación; informa media, p95, p99, máximo, excedencias,
@@ -199,3 +199,11 @@ elimina pausas. Los perfiles por etapa son diagnósticos y no pueden aprobar.
 El fixture final exige cierre nativo y se identifica como sintético, sin ranking
 de torneo. Véase [LATENCIA_ESTRICTA.md](LATENCIA_ESTRICTA.md) para resultados y
 criterios pendientes; pasar las pruebas funcionales no certifica rendimiento.
+
+
+El workflow `Strict latency observation` ejecuta la medición en un runner Linux
+separado de los jobs funcionales: cuatro semillas/rotaciones, 600 ticks, ambos
+modos de observadores en serie y dos fixtures finales. Preserva JSON, `lscpu`,
+kernel y revisión incluso al incumplir; su último paso exige éxito de ambos grupos.
+No reemplaza ni borra las mediciones fallidas de Windows. No hay aprobación por
+p99 ni pruebas funcionales concurrentes en ese runner.
