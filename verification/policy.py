@@ -4,6 +4,34 @@ from collections import Counter
 from functools import wraps
 
 
+class _ObservedAPI:
+    __slots__ = ("api", "letter", "sim", "observer")
+
+    def __init__(self, api, letter, sim, observer):
+        self.api, self.letter, self.sim, self.observer = api, letter, sim, observer
+
+    def __getattr__(self, name):
+        return getattr(self.api, name)
+
+    def enviar_mensaje(self, dest_id, subject, data):
+        ontology = data.get("ontology")
+        content = data.get("content", {})
+        dedicated = ontology == "policy-dissemination"
+        attached = isinstance(content, dict) and "_politica" in content
+        before = self.sim.stats_equipo[self.letter]["bateria_usada"]
+        result = self.api.enviar_mensaje(dest_id, subject, data)
+        if dedicated or attached:
+            state = self.observer.transport.get(self.letter)
+            if state is None:
+                state = self.observer.transport[self.letter] = Counter()
+            kind = "dedicated" if dedicated else "attached"
+            state[kind + "_attempts"] += 1
+            state[kind + "_api_true"] += bool(result)
+            state[kind + "_frame_energy"] += self.sim.stats_equipo[self.letter]["bateria_usada"] - before
+            state["queries" if content.get("evento") == "CONSULTA" else "certificate_frames"] += 1
+        return result
+
+
 class PolicyObserver:
     """World state is visible only here, never passed to agent decisions."""
 
@@ -14,32 +42,9 @@ class PolicyObserver:
         decide = team.decidir_unidad
         observer = self
 
-        class ObservedAPI:
-            def __init__(self, api, letter):
-                self.api, self.letter = api, letter
-
-            def __getattr__(self, name):
-                return getattr(self.api, name)
-
-            def enviar_mensaje(self, dest_id, subject, data):
-                ontology = data.get("ontology")
-                content = data.get("content", {})
-                dedicated = ontology == "policy-dissemination"
-                attached = isinstance(content, dict) and "_politica" in content
-                before = sim.stats_equipo[self.letter]["bateria_usada"]
-                result = self.api.enviar_mensaje(dest_id, subject, data)
-                if dedicated or attached:
-                    state = observer.transport.setdefault(self.letter, Counter())
-                    kind = "dedicated" if dedicated else "attached"
-                    state[kind + "_attempts"] += 1
-                    state[kind + "_api_true"] += bool(result)
-                    state[kind + "_frame_energy"] += sim.stats_equipo[self.letter]["bateria_usada"] - before
-                    state["queries" if content.get("evento") == "CONSULTA" else "certificate_frames"] += 1
-                return result
-
         @wraps(decide)
         def observed(unit, perception, api):
-            return decide(unit, perception, ObservedAPI(api, unit.equipo))
+            return decide(unit, perception, _ObservedAPI(api, unit.equipo, sim, observer))
 
         team.decidir_unidad = observed
 
