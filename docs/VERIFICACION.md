@@ -178,6 +178,24 @@ finales locales; un límite de seguridad devuelve código 2 y conserva los ranki
 provisionales. Las 200 unidades requieren `--compat200`. El test de CLI comprueba
 cuatro archivos de partida y un bloque incompleto sin victorias fabricadas.
 
-La opción `--check-latency` exige máximos internos <40 ms para A/B/C/D; los tests de
+La opción `--check-latency` exige máximos internos y externos <40 ms para A/B/C/D; los tests de
 población y cierre no certifican latencia. El benchmark externo oficial sigue
 pendiente. Véase [EVALUACION_400.md](EVALUACION_400.md).
+
+
+## Presupuesto estricto de latencia (P12)
+
+`python -m unittest tests.test_latency -v` añade 21 pruebas: máximo estricto,
+agregación por equipo/tick, calentamiento incluido, excepciones, geometría exacta
+con cachés privadas, rutas y viajes inviables, amortización local y extracción
+inmediata, vecinos y desempates, GC de solo lectura, restauración de wrappers,
+liberación del mundo sin esperar al GC y checkpoints incompletos sin aprobación.
+La batería completa suma 198 pruebas.
+
+`python -m verification.latency_scenarios` mide ventanas con 400 unidades en serie,
+con y sin observadores de evaluación; informa media, p95, p99, máximo, excedencias,
+roles, carga, calentamiento y contexto de GC. No acredita el umbral con p99 ni
+elimina pausas. Los perfiles por etapa son diagnósticos y no pueden aprobar.
+El fixture final exige cierre nativo y se identifica como sintético, sin ranking
+de torneo. Véase [LATENCIA_ESTRICTA.md](LATENCIA_ESTRICTA.md) para resultados y
+criterios pendientes; pasar las pruebas funcionales no certifica rendimiento.
