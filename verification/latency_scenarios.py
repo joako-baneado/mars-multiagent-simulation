@@ -76,6 +76,7 @@ def environment():
             "platform": platform.platform(), "processor": platform.processor(),
             "processor_identifier": os.environ.get("PROCESSOR_IDENTIFIER", ""),
             "logical_cpus": os.cpu_count(), "gc_enabled": gc.isenabled(),
+            "optional_modules_loaded": {name: name in sys.modules for name in ("numpy", "pkg_resources", "setuptools")},
             "gc_threshold": gc.get_threshold(), "workers": 1,
             "parallel_evaluations": False, "priority_or_affinity_modified": False,
             "clock": vars(time.get_clock_info("perf_counter")),
