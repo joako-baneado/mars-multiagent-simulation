@@ -1,0 +1,374 @@
+{
+  "baseline_commit": "666cf1b9e062b64fd9e4735098db91af238348db",
+  "seed": 100,
+  "rotation": 0,
+  "population": 400,
+  "ticks": 120,
+  "evaluation_observers_enabled": true,
+  "instrumentation": "cProfile, diagnostic only; not a latency acceptance run",
+  "total_profiled_seconds": 207.05714139999995,
+  "total_calls": 150188681,
+  "inclusive_values_must_not_be_summed": true,
+  "strategy_hotspots": [
+    {
+      "file": "equipoD.py",
+      "line_at_baseline": 3481,
+      "function": "decidir_unidad",
+      "primitive_calls": 7858,
+      "calls": 7858,
+      "self_seconds": 0.4078237,
+      "inclusive_seconds": 34.5411613
+    },
+    {
+      "file": "equipoA.py",
+      "line_at_baseline": 3519,
+      "function": "decidir_unidad",
+      "primitive_calls": 7983,
+      "calls": 7983,
+      "self_seconds": 0.3874136,
+      "inclusive_seconds": 30.5678005
+    },
+    {
+      "file": "equipoB.py",
+      "line_at_baseline": 3113,
+      "function": "decidir_unidad",
+      "primitive_calls": 8363,
+      "calls": 8363,
+      "self_seconds": 0.4018703,
+      "inclusive_seconds": 29.046443200000002
+    },
+    {
+      "file": "equipoC.py",
+      "line_at_baseline": 3488,
+      "function": "decidir_unidad",
+      "primitive_calls": 8320,
+      "calls": 8320,
+      "self_seconds": 0.39832150000000005,
+      "inclusive_seconds": 17.8212321
+    },
+    {
+      "file": "equipoD.py",
+      "line_at_baseline": 852,
+      "function": "_ruta_energia",
+      "primitive_calls": 19778,
+      "calls": 19778,
+      "self_seconds": 3.6597166000000003,
+      "inclusive_seconds": 16.2557747
+    },
+    {
+      "file": "equipoA.py",
+      "line_at_baseline": 874,
+      "function": "_ruta_energia",
+      "primitive_calls": 20178,
+      "calls": 20178,
+      "self_seconds": 3.1724675,
+      "inclusive_seconds": 13.1356081
+    },
+    {
+      "file": "equipoD.py",
+      "line_at_baseline": 939,
+      "function": "_trayecto_energia",
+      "primitive_calls": 14302,
+      "calls": 14302,
+      "self_seconds": 0.1612945,
+      "inclusive_seconds": 11.299497200000001
+    },
+    {
+      "file": "equipoB.py",
+      "line_at_baseline": 804,
+      "function": "_ruta_energia",
+      "primitive_calls": 18949,
+      "calls": 18949,
+      "self_seconds": 2.5786962,
+      "inclusive_seconds": 11.137948600000001
+    },
+    {
+      "file": "equipoD.py",
+      "line_at_baseline": 954,
+      "function": "_retorno_energia",
+      "primitive_calls": 10976,
+      "calls": 10976,
+      "self_seconds": 0.0436702,
+      "inclusive_seconds": 9.8299695
+    },
+    {
+      "file": "equipoD.py",
+      "line_at_baseline": 833,
+      "function": "_dentro_tormenta",
+      "primitive_calls": 1438877,
+      "calls": 1438877,
+      "self_seconds": 2.0605935,
+      "inclusive_seconds": 9.028195700000001
+    },
+    {
+      "file": "equipoA.py",
+      "line_at_baseline": 961,
+      "function": "_trayecto_energia",
+      "primitive_calls": 14649,
+      "calls": 14649,
+      "self_seconds": 0.1489254,
+      "inclusive_seconds": 8.654385900000001
+    },
+    {
+      "file": "equipoD.py",
+      "line_at_baseline": 3473,
+      "function": "_decidir_rover",
+      "primitive_calls": 2130,
+      "calls": 2130,
+      "self_seconds": 0.007024000000000001,
+      "inclusive_seconds": 8.1083231
+    },
+    {
+      "file": "equipoD.py",
+      "line_at_baseline": 1074,
+      "function": "_decision_rover_energia",
+      "primitive_calls": 2130,
+      "calls": 2130,
+      "self_seconds": 0.1026901,
+      "inclusive_seconds": 8.1012991
+    },
+    {
+      "file": "equipoA.py",
+      "line_at_baseline": 976,
+      "function": "_retorno_energia",
+      "primitive_calls": 11255,
+      "calls": 11255,
+      "self_seconds": 0.0453485,
+      "inclusive_seconds": 7.557194300000001
+    },
+    {
+      "file": "equipoA.py",
+      "line_at_baseline": 3511,
+      "function": "_decidir_rover_p",
+      "primitive_calls": 2119,
+      "calls": 2119,
+      "self_seconds": 0.0071037,
+      "inclusive_seconds": 7.4111362000000005
+    },
+    {
+      "file": "equipoA.py",
+      "line_at_baseline": 1092,
+      "function": "_decision_rover_energia",
+      "primitive_calls": 2119,
+      "calls": 2119,
+      "self_seconds": 0.1006596,
+      "inclusive_seconds": 7.4040325000000005
+    },
+    {
+      "file": "equipoD.py",
+      "line_at_baseline": 836,
+      "function": "_costo_paso_energia",
+      "primitive_calls": 486119,
+      "calls": 486119,
+      "self_seconds": 1.0800239,
+      "inclusive_seconds": 7.0660448
+    },
+    {
+      "file": "equipoA.py",
+      "line_at_baseline": 855,
+      "function": "_dentro_tormenta",
+      "primitive_calls": 1261106,
+      "calls": 1261106,
+      "self_seconds": 1.7960909,
+      "inclusive_seconds": 6.933153000000001
+    },
+    {
+      "file": "equipoB.py",
+      "line_at_baseline": 891,
+      "function": "_trayecto_energia",
+      "primitive_calls": 13077,
+      "calls": 13077,
+      "self_seconds": 0.1305665,
+      "inclusive_seconds": 6.441146000000001
+    },
+    {
+      "file": "equipoD.py",
+      "line_at_baseline": 1124,
+      "function": "_preparar_roles",
+      "primitive_calls": 7858,
+      "calls": 7858,
+      "self_seconds": 0.0521768,
+      "inclusive_seconds": 6.3768159
+    },
+    {
+      "file": "equipoD.py",
+      "line_at_baseline": 2668,
+      "function": "_actualizar_percepcion",
+      "primitive_calls": 7858,
+      "calls": 7858,
+      "self_seconds": 1.6487543,
+      "inclusive_seconds": 6.3706068
+    },
+    {
+      "file": "equipoB.py",
+      "line_at_baseline": 785,
+      "function": "_dentro_tormenta",
+      "primitive_calls": 997542,
+      "calls": 997542,
+      "self_seconds": 1.4001732,
+      "inclusive_seconds": 6.1424911
+    },
+    {
+      "file": "equipoB.py",
+      "line_at_baseline": 2753,
+      "function": "_actualizar_percepcion",
+      "primitive_calls": 8363,
+      "calls": 8363,
+      "self_seconds": 1.245643,
+      "inclusive_seconds": 5.8713234000000005
+    },
+    {
+      "file": "equipoA.py",
+      "line_at_baseline": 2679,
+      "function": "_actualizar_percepcion_y_olvido",
+      "primitive_calls": 7983,
+      "calls": 7983,
+      "self_seconds": 2.0305695,
+      "inclusive_seconds": 5.7215816
+    },
+    {
+      "file": "equipoB.py",
+      "line_at_baseline": 906,
+      "function": "_retorno_energia",
+      "primitive_calls": 10318,
+      "calls": 10318,
+      "self_seconds": 0.042155500000000005,
+      "inclusive_seconds": 5.5335123
+    },
+    {
+      "file": "equipoA.py",
+      "line_at_baseline": 858,
+      "function": "_costo_paso_energia",
+      "primitive_calls": 430145,
+      "calls": 430145,
+      "self_seconds": 0.9228577,
+      "inclusive_seconds": 5.4960839
+    },
+    {
+      "file": "equipoD.py",
+      "line_at_baseline": 968,
+      "function": "_evaluar_tarea_energia",
+      "primitive_calls": 3668,
+      "calls": 3668,
+      "self_seconds": 0.1421039,
+      "inclusive_seconds": 5.4831837000000005
+    },
+    {
+      "file": "equipoD.py",
+      "line_at_baseline": 950,
+      "function": "_paso_energia",
+      "primitive_calls": 5476,
+      "calls": 5476,
+      "self_seconds": 0.043845600000000005,
+      "inclusive_seconds": 5.2002685
+    },
+    {
+      "file": "equipoB.py",
+      "line_at_baseline": 3105,
+      "function": "_decidir_rover",
+      "primitive_calls": 2095,
+      "calls": 2095,
+      "self_seconds": 0.006443900000000001,
+      "inclusive_seconds": 5.0817459000000005
+    },
+    {
+      "file": "equipoB.py",
+      "line_at_baseline": 1022,
+      "function": "_decision_rover_energia",
+      "primitive_calls": 2095,
+      "calls": 2095,
+      "self_seconds": 0.0823648,
+      "inclusive_seconds": 5.075302000000001
+    },
+    {
+      "file": "equipoD.py",
+      "line_at_baseline": 3222,
+      "function": "_paso_seguro",
+      "primitive_calls": 4998,
+      "calls": 4998,
+      "self_seconds": 0.011860200000000001,
+      "inclusive_seconds": 5.012220500000001
+    },
+    {
+      "file": "equipoB.py",
+      "line_at_baseline": 902,
+      "function": "_paso_energia",
+      "primitive_calls": 5872,
+      "calls": 5872,
+      "self_seconds": 0.0450262,
+      "inclusive_seconds": 4.9019382
+    },
+    {
+      "file": "equipoD.py",
+      "line_at_baseline": 834,
+      "function": "<genexpr>",
+      "primitive_calls": 3474932,
+      "calls": 3474932,
+      "self_seconds": 3.9972621000000004,
+      "inclusive_seconds": 4.8503412
+    },
+    {
+      "file": "equipoB.py",
+      "line_at_baseline": 2922,
+      "function": "_paso_seguro",
+      "primitive_calls": 5354,
+      "calls": 5354,
+      "self_seconds": 0.0123788,
+      "inclusive_seconds": 4.816014
+    },
+    {
+      "file": "equipoB.py",
+      "line_at_baseline": 788,
+      "function": "_costo_paso_energia",
+      "primitive_calls": 337469,
+      "calls": 337469,
+      "self_seconds": 0.7351216,
+      "inclusive_seconds": 4.8142702
+    },
+    {
+      "file": "equipoA.py",
+      "line_at_baseline": 990,
+      "function": "_evaluar_tarea_energia",
+      "primitive_calls": 3675,
+      "calls": 3675,
+      "self_seconds": 0.1252857,
+      "inclusive_seconds": 4.8091318
+    },
+    {
+      "file": "equipoA.py",
+      "line_at_baseline": 972,
+      "function": "_paso_energia",
+      "primitive_calls": 5529,
+      "calls": 5529,
+      "self_seconds": 0.042451600000000006,
+      "inclusive_seconds": 4.707144400000001
+    },
+    {
+      "file": "equipoA.py",
+      "line_at_baseline": 3265,
+      "function": "_paso_seguro",
+      "primitive_calls": 5107,
+      "calls": 5107,
+      "self_seconds": 0.0136121,
+      "inclusive_seconds": 4.4705447000000005
+    },
+    {
+      "file": "equipoC.py",
+      "line_at_baseline": 2662,
+      "function": "_actualizar_percepcion_y_olvido",
+      "primitive_calls": 8320,
+      "calls": 8320,
+      "self_seconds": 1.8394084000000002,
+      "inclusive_seconds": 4.454227400000001
+    },
+    {
+      "file": "equipoA.py",
+      "line_at_baseline": 1140,
+      "function": "_preparar_roles",
+      "primitive_calls": 7983,
+      "calls": 7983,
+      "self_seconds": 0.0520221,
+      "inclusive_seconds": 4.366077600000001
+    }
+  ]
+}

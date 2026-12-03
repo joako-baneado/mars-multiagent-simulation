@@ -207,8 +207,17 @@ python benchmark_equipoP.py --quick
 
 La evaluación `--full` devuelve código 2 si alguna partida llega al corte sin
 finalizar. Conserva el JSON y los archivos de cada rotación; no lo interpretes como
-un torneo final aprobado. `--check-latency` exige el máximo interno <40 ms de las
-cuatro facciones y devuelve 1 si falla; la validación representativa queda en P12.
+un torneo final aprobado. `--check-latency` exige máximos internos y externos
+<40 ms por facción/tick para las cuatro estrategias y devuelve 1 si falla.
+La medición estricta, sus condiciones y limitaciones están en
+[Presupuesto de latencia](docs/LATENCIA_ESTRICTA.md).
+
+```bash
+python -m verification.latency_scenarios --seeds 100 117 --rotations 0 1 --ticks 600 --metrics both --output latencia.json
+```
+
+El calentamiento y las pausas de GC cuentan. El modo mínimo retira solo los
+observadores de cobertura y políticas; conserva todas las funciones de los agentes.
 
 ### 4. Re-entrenar pesos con RL-CEM paralelo
 

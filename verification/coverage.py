@@ -2,6 +2,7 @@
 
 from collections import deque
 from functools import wraps
+from itertools import chain
 
 
 class CoverageObserver:
@@ -21,26 +22,45 @@ class CoverageObserver:
         self.sample_interval = sample_interval
         self.max_samples = max_samples
         self.teams = {}
+        self.footprints = {}
+        self.geometry = tuple(tuple((x, y) for y in range(grid_size[1])) for x in range(grid_size[0]))
 
     def observe(self, unit, tick):
         if unit.estado == "muerto":
             return
-        state = self.teams.setdefault(unit.equipo, {
-            "roles": {r: {} for r in self.RADII}, "last": {},
-            "new_by_role": {r: 0 for r in self.RADII}, "sightings": 0,
-            "curve": deque(maxlen=self.max_samples),
-        })
+        state = self.teams.get(unit.equipo)
+        if state is None:
+            state = self.teams[unit.equipo] = {
+                "roles": {r: {} for r in self.RADII}, "last": {},
+                "new_by_role": {r: 0 for r in self.RADII}, "sightings": 0,
+                "curve": deque(maxlen=self.max_samples)}
         radius = self.RADII[unit.tipo]
-        w, h = self.grid_size
-        for x in range(max(0, unit.pos[0] - radius), min(w, unit.pos[0] + radius + 1)):
-            for y in range(max(0, unit.pos[1] - radius), min(h, unit.pos[1] + radius + 1)):
-                cell = (x, y)
-                if cell not in state["last"]:
-                    state["new_by_role"][unit.tipo] += 1
-                state["last"][cell] = max(tick, state["last"].get(cell, tick))
-                roles = state["roles"][unit.tipo]
-                roles[cell] = max(tick, roles.get(cell, tick))
-                state["sightings"] += 1
+        key = unit.pos, radius
+        cells = self.footprints.get(key)
+        if cells is None:
+            w, h = self.grid_size
+            y0, y1 = max(0, unit.pos[1] - radius), min(h, unit.pos[1] + radius + 1)
+            x0, x1 = max(0, unit.pos[0] - radius), min(w, unit.pos[0] + radius + 1)
+            cells = (tuple(chain.from_iterable(column[y0:y1] for column in self.geometry[x0:x1]))
+                     if x1 > x0 and y1 > y0 else ())
+            if len(self.footprints) >= 256:
+                del self.footprints[next(iter(self.footprints))]
+            self.footprints[key] = cells  # Static geometry only; never sent to a strategy.
+        last, role = state["last"], state["roles"][unit.tipo]
+        last_get, role_get = last.get, role.get
+        discoveries = 0
+        for cell in cells:
+            previous = last_get(cell)
+            if previous is None:
+                discoveries += 1
+                last[cell] = tick
+            elif tick > previous:
+                last[cell] = tick
+            previous_role = role_get(cell)
+            if previous_role is None or tick > previous_role:
+                role[cell] = tick
+        state["new_by_role"][unit.tipo] += discoveries
+        state["sightings"] += len(cells)
 
     def wrap(self, team):
         decide = team.decidir_unidad
