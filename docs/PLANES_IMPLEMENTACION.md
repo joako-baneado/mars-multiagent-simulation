@@ -1,6 +1,6 @@
 # Planes de implementación — Mars Multiagent Simulation
 
-Estado: PR #1 a #12 fusionados. P12 continúa pendiente de aceptación estricta; P13 y P14 pendientes.
+Estado: P12 acreditado en el runtime documentado y cerrado directamente en main por autorización excepcional. P13 y P14 pendientes.
 
 Repositorio: https://github.com/joako-baneado/mars-multiagent-simulation
 
@@ -319,7 +319,7 @@ Rúbrica: cumplimiento base, S2, S6 y evidencia competitiva.
 Rama inicial: `perf/presupuesto-latencia-estricto`.
 
 Continuación tras el merge de PR #12: `perf/memoria-presupuesto-medible`.
-El merge no acredita el máximo; P12 permanece activo hasta completar aceptación.
+El merge por sí solo no acredita el máximo. El cierre posterior en main se sustenta en diez casos aprobados y hardware declarado.
 
 Trabajo:
 - Perfilar el código final de P02–P11 y localizar picos por rol, módulo y tick.
@@ -415,6 +415,6 @@ actualizar el registro antes de continuar.
 | P09 | Fusionado | feature/gobierno-colectivo-resiliente | [PR #9](https://github.com/joako-baneado/mars-multiagent-simulation/pull/9) |
 | P10 | Fusionado | feature/difusion-politicas-colectivas | [PR #10](https://github.com/joako-baneado/mars-multiagent-simulation/pull/10) |
 | P11 | Fusionado | test/evaluacion-cuatrocientas-unidades | [PR #11](https://github.com/joako-baneado/mars-multiagent-simulation/pull/11) |
-| P12 | PR #12 fusionado; continuación con aceptación pendiente | perf/memoria-presupuesto-medible | [PR #12](https://github.com/joako-baneado/mars-multiagent-simulation/pull/12); véase [medición estricta](LATENCIA_ESTRICTA.md) |
+| P12 | Acreditado en runtime documentado; cierre directo en main autorizado | main; sincronizar perf/memoria-presupuesto-medible | [10 casos aprobados](https://github.com/joako-baneado/mars-multiagent-simulation/actions/runs/47101802338); [condiciones y evidencia](LATENCIA_ESTRICTA.md) |
 | P13 | Pendiente | test/experimentos-resultados-reproducibles | — |
 | P14 | Pendiente | docs/informe-entrega-verificados | — |
