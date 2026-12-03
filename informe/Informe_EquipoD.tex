@@ -1,0 +1,540 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.15cm]{geometry}
+\usepackage{amsmath,booktabs,tabularx,needspace}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\tikzset{state/.style={draw,rounded corners,align=center,font=\footnotesize,
+  minimum width=26mm,minimum height=8mm,fill=black!5},
+  transitions/.style={-{Stealth},font=\scriptsize},
+  msg/.style={-{Stealth},font=\scriptsize}}
+\captionsetup{font=small,labelfont=bf}
+\usepackage[hidelinks]{hyperref}
+\renewcommand{\abstractname}{Resumen}
+\renewcommand{\tablename}{Tabla}
+\renewcommand{\figurename}{Figura}
+\renewcommand{\refname}{Referencias}
+
+
+\title{\textbf{CUERVO}\\Diseño y evaluación de una facción multiagente en Marte}
+\author{Joaquín Basas, Joaquín Alvarado y Johan Quispe\\[2pt]
+\small Tópicos en Ciencias de la Computación (CC58)\\
+\small Universidad Peruana de Ciencias Aplicadas}
+\date{Trabajo Final · Diciembre de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+CUERVO coordina rovers, drones exploradores y recargadores con memoria
+privada, evaluación energética, mensajes FIPA-ACL, subastas y elección
+colectiva. Se evaluó en ocho partidas locales de 400 unidades, con dos
+semillas y cuatro rotaciones por semilla. CUERVO lideró dos cortes
+provisionales y alcanzó un mejor Ratio observado de \(0{,}00340317\),
+con 202 unidades de hielo depositadas. Las ocho partidas conservaron
+hielo al corte y quedaron sin clasificación final. El informe documenta
+el diseño de CUERVO, sus mediciones y las pruebas pendientes.
+\end{abstract}
+
+\section*{Objetivo, entorno y criterio de evaluación}
+El objetivo es recolectar y depositar hielo con el menor gasto de batería
+posible mediante decisiones descentralizadas que se adapten a la presión
+rival, la carroña disponible y el riesgo de tormenta.
+El mapa mide \(60\times45\) celdas. Cada facción dispone de 60 rovers,
+30 drones exploradores y 10 drones recargadores. CUERVO se implementa
+en \texttt{equipoD.py} y hereda de \texttt{EquipoBase}.
+La configuración de 400 unidades la proporciona \texttt{Simulador400}
+en la capa de verificación. Se preservan \texttt{simulador.py} y
+\texttt{equipo\_base.py} \cite{enunciado,codigo}. Las verificaciones de
+integridad cotejan las plantillas con las huellas de referencia y las
+pruebas de integración cargan CUERVO de forma aislada.
+El Ratio es
+\[
+  \mathrm{Ratio}=\frac{\text{hielo depositado en la base}}
+  {\text{batería total consumida por la facción}}.
+\]
+La clasificación se cierra después de agotar el hielo y completar
+los 30 segundos de fase final con dos tormentas adicionales.
+
+\section{Percepción y memoria espacial}
+Cada unidad mantiene su propio estado en \texttt{MemoriaCuervo}.
+Una creencia de hielo guarda posición, cantidad, origen y tick de observación.
+La carroña se indexa por identificador y registra posición, combustible y
+tick. Las trazas de tormenta registran centro, velocidad, radio y antigüedad.
+Las expiraciones de hielo, carroña y tormenta son 125, 70 y 14 ticks,
+respectivamente. La confianza del hielo cae como
+\(e^{-0{,}015\max(0,t-t_{\mathrm{obs}})}\). Una revisita puede invalidar
+un recurso agotado y un reporte remoto conserva el tick original.
+
+La presión rival se agrega en macroceldas de \(5\times5\).
+Los exploradores reparten puntos de patrulla entre flancos y corredores
+centrales. El estado espacial de un agente ocupa \(O(H+C+T+V+P)\) para
+\(H\) vetas, \(C\) restos, \(T\) trazas, \(V\) celdas visitadas y \(P\)
+macroceldas registradas. El intercambio remoto usa \texttt{CommsAPI}.
+En las ocho corridas largas, la cobertura acumulada de CUERVO fue
+del 81,41\,\% al 90,56\,\% del mapa. En la semilla 100, rotación 0,
+CUERVO observó 2.248 celdas y los exploradores aportaron 109 celdas
+exclusivas \cite{p13}.
+
+\begin{center}
+\small
+\begin{tabular}{lrr}
+\toprule
+Cobertura acumulada de CUERVO & Mínimo & Máximo \\
+\midrule
+Celdas observadas por cualquier rol & 2.198 & 2.445 \\
+Celdas observadas por rovers & 2.040 & 2.406 \\
+Celdas observadas por exploradores & 1.729 & 2.081 \\
+Celdas observadas por recargadores & 985 & 1.419 \\
+Celdas exclusivas de los exploradores & 18 & 261 \\
+Celdas observadas en los últimos 30 ticks & 64 & 542 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Los rangos corresponden a ocho partidas de 5.000 ticks. Una celda
+puede figurar en más de un rol. Los radios de visión local son 5, 9 y
+7 celdas para rover, explorador y recargador, respectivamente. La
+diferencia entre cobertura acumulada y cobertura reciente muestra
+que gran parte de la información espacial ya había envejecido al corte.
+
+\section{Utilidad, navegación y máquinas de estados}
+\subsection*{Utilidad}
+El agente estima el viaje de ida y retorno con los costos del motor.
+Un paso normal consume un punto de batería y un paso en tormenta,
+cinco. La exposición agrega riesgo de pulsos y empuje. Los restos
+pueden aportar 20 puntos si proceden de un rover o 10 si proceden de
+un dron. Para una tarea viable, CUERVO evalúa
+\begin{align*}
+U={}&
+ w_h \frac{\widehat H}{\max(1,K)}p_{\mathrm{captura}}
+ +w_e\frac{\widehat E}{100}+u
+ -w_c\frac{D_{\mathrm{marg}}+2}{100}\\
+ &-w_r\frac{R_{\mathrm{marg}}}{100}
+ -0{,}10\,\gamma\,\min(1,P/6).
+\end{align*}
+Aquí \(\widehat H\) es el hielo extraíble ajustado por confianza,
+\(K\) es la capacidad, \(\widehat E\) es el beneficio energético,
+\(u\) es la urgencia, \(D_{\mathrm{marg}}\) es el costo marginal de
+movimiento, \(R_{\mathrm{marg}}\) es el riesgo marginal y \(P\) es
+la presión rival local. El factor \(p_{\mathrm{captura}}\) solo afecta
+a las tareas de hielo. Para carroña, se compara consumo propio con
+transferencia a un aliado crítico.
+
+Dados los parámetros \((a,b,c,d,\gamma)\) de la política, el código usa
+\[
+(w_h,w_e,w_c,w_r)
+=\left(\frac{a}{4{,}3},\frac{1{,}25c}{1{,}8},
+        \frac{b}{0{,}30},\frac{d}{2{,}7}\right).
+\]
+Los valores de partida se eligieron por tipo de política. Para analizar
+su sensibilidad se probó el peso de tormenta con multiplicadores
+\(0{,}8\), \(1{,}0\) y \(1{,}2\) en una semilla separada de calibración.
+Los demás pesos permanecieron fijos. Véase la Sección~\ref{sec:evaluacion}.
+
+\Needspace{15\baselineskip}
+\subsection*{Máquinas de estados por rol}
+\begin{center}
+\begin{tikzpicture}[x=1.35cm,y=1.13cm,transitions]
+\node[state] (o) at (0,0) {Ocioso};
+\node[state] (e) at (2.7,0) {Explorando};
+\node[state] (h) at (5.4,0) {Yendo a hielo};
+\node[state] (x) at (8.1,0) {Recolectando};
+\node[state] (d) at (5.4,-1.3) {Depositando};
+\node[state] (r) at (8.1,-1.3) {Retornando};
+\node[state] (v) at (0,-1.3) {Evadiendo};
+\node[state] (w) at (2.7,-1.3) {Espera final};
+\node[state] (s) at (5.4,-2.6) {Yendo a restos};
+\node[state] (c) at (8.1,-2.6) {Consumiendo\\carroña};
+\node[state] (a) at (2.7,-2.6) {Esperando\\recarga};
+\draw[->] (o)--node[above,yshift=3.5mm]{sin tarea} (e);
+\draw[->] (e)--node[above,yshift=3.5mm]{veta viable} (h);
+\draw[->] (h)--node[above,yshift=3.5mm]{en la veta} (x);
+\draw[->] (x)--node[right]{carga completa} (r);
+\draw[->] (r)--node[above,yshift=3.5mm]{base próxima} (d);
+\draw[->] (d.north west) to[out=135,in=-35] node[below,sloped]{replanifica} (e.south east);
+\draw[->] (s)--node[above,yshift=3.5mm]{restos próximos} (c);
+\draw[->] (a.west) to[out=180,in=-120] node[left,pos=.32]{recarga} (e.south west);
+\draw[->] (v)--node[above,yshift=3.5mm]{fin sin riesgo} (w);
+\end{tikzpicture}
+\captionof{figure}{Estados del rover y transiciones operativas.}
+\end{center}
+Una tarea de restos viable activa la rama de carroña. Tras consumir, el
+rover vuelve a evaluar sus objetivos. Con batería \(\leq25\,\%\),
+solicita auxilio y pasa a \emph{Esperando recarga}, salvo que el motor
+esté resolviendo un consumo en curso. En fase final, un rover operativo
+con carga retorna. Sin carga puede evadir o entrar en \emph{Espera final}.
+Una amenaza percibida puede activar \emph{Evadiendo}. Las decisiones se
+recalculan por tick, por lo que una tarea caducada o inviable devuelve
+al agente a la selección normal.
+
+\Needspace{17\baselineskip}
+\begin{center}
+\begin{tikzpicture}[x=1.36cm,y=1.1cm,transitions]
+\node[state] (p) at (0,0) {Patrullando};
+\node[state] (r) at (2.7,0) {Retornando\\a base};
+\node[state] (c) at (5.4,0) {Recargando\\en base};
+\node[state] (f) at (8.1,0) {Espera final};
+\draw[->] (p)--node[above,yshift=3.5mm]{umbral o fase final} (r);
+\draw[->] (r)--node[above,yshift=3.5mm]{base próxima} (c);
+\draw[->] (c)--node[above,yshift=3.5mm]{fase final} (f);
+\draw[->] (c.south) to[out=210,in=-30] node[below]{recarga completa, fase normal} (p.south);
+\end{tikzpicture}
+\captionof{figure}{Estados del dron explorador.}
+\end{center}
+
+\Needspace{16\baselineskip}
+\begin{center}
+\begin{tikzpicture}[x=1.36cm,y=1.05cm,transitions]
+\node[state] (p) at (0,0) {En espera};
+\node[state] (a) at (2.7,0) {En rescate};
+\node[state] (r) at (5.4,0) {Retornando\\a base};
+\node[state] (c) at (8.1,0) {Recargando\\en base};
+\node[state] (u) at (0,-1.35) {Reubicando\\en base};
+\node[state] (f) at (8.1,-1.35) {Espera final};
+\draw[->] (p)--node[above,yshift=3.5mm]{auxilio asignado} (a);
+\draw[->] (a)--node[above,yshift=3.5mm]{servicio o riesgo} (r);
+\draw[->] (r)--node[above,yshift=3.5mm]{base próxima} (c);
+\draw[->] (c)--node[right]{fase final} (f);
+\draw[->] (u)--node[left]{llega a base} (p);
+\draw[->] (c.south west) to[out=225,in=-30]
+  node[below]{recarga completa, fase normal} (p.south east);
+\end{tikzpicture}
+\captionof{figure}{Estados del dron recargador.}
+\end{center}
+En ambos drones, el umbral de retorno añade a 25 el costo estimado de
+regreso y dos puntos de margen. La fase final prioriza el retorno.
+El recargador fuera de base sin tarea se reubica. Agotar la carga de
+recarga también activa el regreso.
+
+CUERVO considera la presión rival \emph{antes} de consumir restos.
+Durante la evaluación se observaron interrupciones del contador de
+consumo asociadas a la letra D del motor. Las rotaciones distribuyen
+esa letra entre facciones, y las transiciones anteriores describen
+las prioridades de CUERVO sin depender de esa asignación.
+
+\section{Mensajería FIPA-ACL}
+El sobre usa \texttt{performative}, \texttt{sender},
+\texttt{conversation\_id}, \texttt{ontology} y \texttt{content}.
+Hay verificación de vigencia, deduplicación, tiempos de espera y
+selección de destinatarios. Cada envío y cada recepción puede descontar
+0,5 puntos de batería. La telemetría suma el débito efectivo. Los
+reportes de hielo y restos respetan intervalos por objetivo de 360 y
+340 ticks, respectivamente. El umbral de reporte de hielo de los
+drones es tres unidades, o cuatro cuando rige ahorro evasivo.
+CUERVO omite avisos de vetas con presión rival local elevada.
+
+\Needspace{14\baselineskip}
+\begin{center}
+\begin{tikzpicture}[x=1.2cm,y=0.54cm]
+\node (o) at (0,0) {\small Observador};
+\node (p) at (4,0) {\small Aliado};
+\node (r) at (6.1,0) {\small Rover};
+\node (d) at (10.2,0) {\small Recargador};
+\foreach \x in {0,4,6.1,10.2} \draw[densely dashed] (\x,-.45)--(\x,-5.6);
+\draw[msg] (0,-1.5)--node[above]{\texttt{INFORM} · hallazgo} (4,-1.5);
+\draw[msg] (0,-3.6)--node[above]{\texttt{INFORM} · agotamiento} (4,-3.6);
+\draw[msg] (6.1,-1.5)--node[above]{\texttt{REQUEST}} (10.2,-1.5);
+\draw[msg] (10.2,-2.6)--node[above]{\texttt{AGREE}} (6.1,-2.6);
+\draw[msg] (10.2,-4.0)--node[above]{\texttt{FAILURE} si falla} (6.1,-4.0);
+\draw[msg] (6.1,-5.1)--node[above]{Reintento si procede} (10.2,-5.1);
+\end{tikzpicture}
+\captionof{figure}{Secuencias de hallazgo y auxilio.}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{l l X}
+\toprule
+Interacción & Mensaje & Efecto \\
+\midrule
+Hallazgo o agotamiento & \texttt{INFORM} &
+El observador actualiza al aliado mediante \texttt{stealth-intel}. \\
+Auxilio & \texttt{REQUEST} &
+El rover solicita recarga a un recargador candidato con \texttt{rescue-ops}. \\
+Compromiso & \texttt{AGREE} &
+El recargador confirma la atención al rover. \\
+Incidencia & \texttt{FAILURE} &
+El rover puede reintentar tras un plazo, sujeto al presupuesto. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+La ablación \texttt{sin\_cooldown} elimina únicamente la espera mínima
+entre reportes del mismo objetivo. Mantiene los umbrales de valor y
+presión, la deduplicación y la protección del presupuesto de batería.
+La comparación cuantitativa figura en la Sección~\ref{sec:evaluacion}.
+
+\section{Coordinación mediante Contract Net}
+La ontología \texttt{cnp-dual} cubre hielo, carroña y rescate.
+El gestor selecciona hasta dos candidatos a partir de contactos vigentes.
+\Needspace{15\baselineskip}
+\begin{center}
+\begin{tikzpicture}[x=1.12cm,y=0.51cm]
+\node at (0,0) {\small Gestor};
+\node at (5,0) {\small Postor 1};
+\node at (10,0) {\small Postor 2};
+\foreach \x in {0,5,10} \draw[densely dashed] (\x,-.45)--(\x,-7);
+\draw[msg] (0,-1)--node[above]{\texttt{CFP}} (5,-1);
+\draw[msg] (0,-2)--node[above]{\texttt{CFP}} (10,-2);
+\draw[msg] (5,-3)--node[above]{\texttt{PROPOSE}} (0,-3);
+\draw[msg] (10,-4)--node[above]{\texttt{PROPOSE}} (0,-4);
+\draw[msg] (0,-5)--node[above]{\texttt{ACCEPT\_PROPOSAL}} (5,-5);
+\draw[msg] (0,-6)--node[above]{\texttt{REJECT\_PROPOSAL}} (10,-6);
+\end{tikzpicture}
+\captionof{figure}{Adjudicación CNP de un objetivo con dos postores.}
+\end{center}
+Si la tarea es viable y \(U>0\), la puja es \(100U\), redondeada
+a cuatro decimales. El gestor ordena por puja descendente, batería
+descendente e identificador ascendente. La ventana de pujas es de
+cuatro ticks para hielo y carroña y de tres para rescate. Al aceptar,
+el gestor comunica la reserva y valida la vigencia. El ejecutor
+notifica la terminación o el fallo.
+
+Para la comparación se registran los pasos simultáneos de rovers
+distintos hacia una misma veta de una unidad o hacia el mismo resto.
+El indicador cuenta los pasos adicionales a partir del segundo
+rover, por objetivo y tick. Es una medida de solapamiento observable
+y no reconstruye el trayecto completo. Se compara junto con el hielo
+depositado por batería en la Sección~\ref{sec:evaluacion}.
+
+\section{Elección social y políticas}
+Las políticas se identifican como \textbf{F} (flanqueo sigiloso),
+\textbf{C} (cosecha de estela y carroña), \textbf{A} (ahorro evasivo)
+y \textbf{R} (repliegue final). La política vigente ajusta los pesos de
+utilidad según la tabla siguiente.
+
+\begin{center}
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+Política & \(a\) & \(b\) & \(c\) & \(d\) & \(\gamma\) \\
+\midrule
+F & 4,30 & 0,30 & 1,80 & 2,70 & 0,90 \\
+C & 3,80 & 0,32 & 3,20 & 2,90 & 0,85 \\
+A & 4,00 & 0,38 & 2,00 & 3,50 & 1,35 \\
+R & 2,20 & 0,55 & 1,00 & 4,50 & 1,40 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Los representantes construyen su orden de preferencia con
+la evidencia local sobre batería, carga, hielo, restos y tormentas.
+Una unidad aprueba las políticas cuyo valor queda dentro de \(0{,}85\)
+puntos de su mejor alternativa. La autoridad tiene vigencia
+finita y otro miembro del consejo puede relevarla si caduca.
+La difusión lleva certificados con versión, fecha y límite de
+reenvíos. Cada unidad adopta una política válida según su estado
+de difusión. Al tick 5.000, entre tres y seis de los ocho a once
+supervivientes de CUERVO, según la corrida, tenían la versión electa
+vigente más reciente \cite{p13}.
+
+Se maximiza el número de aprobaciones y se aplica Copeland para resolver
+empates. Cada duelo aporta un punto por victoria y medio por empate.
+Un empate residual usa el orden fijo de políticas.
+Como ejemplo controlado, se ejecutó el resolutor de CUERVO con cuatro
+boletas de prueba. Las aprobaciones para \((F,C,A,R)\) fueron
+\((2,1,2,0)\). La matriz indica cuántas boletas prefieren la fila a la
+columna.
+\[
+ \begin{array}{c|rrrr}
+  &F&C&A&R\\\hline
+ F&0&3&2&4\\
+ C&1&0&2&4\\
+ A&2&2&0&4\\
+ R&0&0&0&0
+ \end{array}
+\]
+Ganó F porque obtuvo \(2{,}5\) en Copeland frente a \(2{,}0\) de A.
+Esta prueba controlada verifica el desempate y no representa
+una votación del torneo. El efecto de la gobernanza bajo tormentas
+se estudia con la ablación de la Sección~\ref{sec:evaluacion}.
+
+\section{Arquitectura, complejidad y latencia}
+\begin{center}
+\begin{tikzpicture}[
+  node distance=4mm, every node/.style={draw,rounded corners,align=center,
+  minimum height=9mm,font=\small}, >={Stealth}]
+\node (p) {Percepción y\\memoria privada};
+\node[right=of p] (a) {Mensajes, contratos\\y gobernanza};
+\node[right=of a] (b) {Prioridades, utilidad\\y navegación};
+\node[right=of b] (c) {Acción del rol\\y registro};
+\draw[->] (p)--(a);
+\draw[->] (a)--(b);
+\draw[->] (b)--(c);
+\end{tikzpicture}
+\end{center}
+La selección de objetivos examina las creencias y limita la evaluación
+detallada a ocho vetas y cuatro restos. A* dispone de hasta 24
+expansiones por agente y tick. Las búsquedas usan cachés de rutas.
+La selección de los mejores candidatos con límites fijos recorre las
+creencias en \(O(H+C)\). Para cada búsqueda, con \(E\leq24\)
+expansiones acumuladas por agente y tick, la cola de prioridad
+cuesta \(O(E\log(1+E))\) en una grilla de grado acotado. Esta cota
+corresponde a la búsqueda y excluye el costo de evaluar el paso
+alternativo y estimar el trayecto. La percepción, el mantenimiento
+de la memoria y el buzón aportan trabajo según las observaciones y
+mensajes disponibles. El costo del turno de CUERVO suma el trabajo de
+sus agentes activos, hasta 100. Los tiempos se instrumentan con
+\texttt{time.perf\_counter()} y se informa el máximo de los turnos
+observados.
+
+\begin{center}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Medición de CUERVO & Media & p95 & p99 & Máximo \\
+\midrule
+P12, semilla 117, rotación 1 & 7,744 & 14,002 & 16,821 & 24,554 \\
+Local, semilla 117, rotación 2 & 3,825 & 14,288 & 22,232 & 163,068 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Los tiempos son externos y se expresan en ms por facción y turno.
+Cada fila muestra el perfil de la corrida con el mayor pico para CUERVO
+dentro de su conjunto. P12 se acreditó en el entorno Linux documentado,
+con CPython 3.11.18 y Pygame 2.6.1 \cite{p12}. En la evaluación larga
+local, seis de ocho corridas de CUERVO registraron al menos un turno de
+40 ms o más. Queda pendiente reproducir el perfil estricto en
+el entorno objetivo de la entrega \cite{p13}.
+
+\section*{Evaluación experimental}
+\label{sec:evaluacion}
+\subsection*{Sensibilidad del peso de tormenta}
+Se reservó la semilla 11 para calibración y se usó un corte de 160 ticks.
+La tabla conserva el mismo escenario y ubicación inicial para los tres
+multiplicadores de \(d\). Los demás parámetros quedaron fijos.
+
+\begin{center}
+\small
+\begin{tabular}{rrrr}
+\toprule
+Factor sobre \(d\) & Hielo depositado & Batería total & Ratio al corte \\
+\midrule
+0,8 & 91 & 14.645,5 & 0,00621351 \\
+1,0 & 78 & 14.707,5 & 0,00530342 \\
+1,2 & 78 & 14.707,5 & 0,00530342 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Reducir el peso a \(0{,}8d\) mejoró el Ratio en esta corrida. El valor
+\(1{,}2d\) produjo los mismos valores registrados que el control. Se
+conservó \(1{,}0d\) en el agente entregado para preservar la versión
+validada. Esta prueba mide sensibilidad en una semilla y un horizonte
+corto. La comparación principal usa semillas distintas \cite{cierre}.
+
+\subsection*{Ablaciones de CUERVO}
+Se ejecutaron 10 corridas de 400 unidades al tick 240. Dentro de cada
+par se mantuvieron semilla, rotación y firma del mundo inicial.
+Solo se modificó CUERVO en el evaluador. El caso de tormentas añadió
+cuatro tormentas a la configuración inicial. Los pasos extra suman
+solapamientos por hielo y carroña. Todos los resultados son al corte.
+
+\begin{center}
+\small
+\begin{tabular}{ll lrr rr}
+\toprule
+Escenario & Semilla & Variante & Hielo & Gasto ACL & Pasos extra & Ratio \\
+\midrule
+Normal & 100 & Control & 101 & 6.847 & 1 & 0,00538265 \\
+Normal & 100 & Sin intervalo & 95 & 7.646 & 4 & 0,00523575 \\
+Normal & 100 & Sin CNP & 120 & 4.906 & 0 & 0,00696662 \\
+Normal & 117 & Control & 87 & 7.861 & 3 & 0,00459467 \\
+Normal & 117 & Sin intervalo & 92 & 8.717 & 0 & 0,00468885 \\
+Normal & 117 & Sin CNP & 111 & 6.758 & 1 & 0,00609924 \\
+Tormentas & 100 & Control & 75 & 5.366 & 0 & 0,00428584 \\
+Tormentas & 100 & Sin gobernanza & 63 & 4.987 & 4 & 0,00361166 \\
+Tormentas & 117 & Control & 53 & 4.871 & 0 & 0,00339831 \\
+Tormentas & 117 & Sin gobernanza & 59 & 4.621 & 0 & 0,00378922 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Intervalo de reportes.}
+Al retirar la espera mínima por objetivo, el gasto ACL subió de
+6.847 a 7.646 en la semilla 100 y de 7.861 a 8.717 en la 117.
+El efecto sobre el Ratio cambió de signo entre semillas. El intervalo
+redujo el gasto en ambos pares y su efecto competitivo sigue abierto.
+
+\paragraph{Contract Net.}
+Al retirar CNP, los pasos extra pasaron de 1 a 0 y de 3 a 1.
+El Ratio aumentó en ambos pares. Por tanto, estas corridas no
+muestran una reducción de solapamientos ni una mejora de eficiencia
+atribuible a CNP. El protocolo se mantiene en CUERVO y la evidencia
+sugiere revisar el costo de abrir subastas.
+
+\paragraph{Gobernanza.}
+Con tormentas adicionales, retirar la elección y su difusión empeoró
+el Ratio en la semilla 100 y lo mejoró en la 117. El protocolo mostró
+un efecto dependiente del escenario. Una muestra de dos semillas
+con una sola rotación permite describir los pares y deja abierta la
+generalización a partidas cerradas \cite{cierre}.
+
+\subsection*{Partidas competitivas}
+
+Se evaluó la revisión \texttt{8bf04fd} con 400 unidades y un máximo de
+5.000 ticks. Cada facción pasó por las cuatro ubicaciones en cada
+semilla. La letra identifica la ubicación asignada a CUERVO
+en esa corrida \cite{p13}. La evaluación se reproduce desde el entorno de simulación.
+
+\begin{verbatim}
+python benchmark_torneo.py --full --seeds 100 117 --max-ticks 5000 \
+  --output torneo400.json
+\end{verbatim}
+
+\begin{center}
+\small
+\begin{tabular}{rrrrrrr}
+\toprule
+Semilla & Rot. & Letra & Puesto al corte & Hielo & Ratio & Rovers vivos \\
+\midrule
+100 & 0 & D & 3 & 159 & 0,00219481 & 0 \\
+100 & 1 & C & 1 & 139 & 0,00321808 & 0 \\
+100 & 2 & B & 4 & 124 & 0,00179958 & 0 \\
+100 & 3 & A & 1 & 202 & 0,00340317 & 0 \\
+117 & 0 & D & 4 & 117 & 0,00200433 & 0 \\
+117 & 1 & C & 3 & 149 & 0,00248478 & 0 \\
+117 & 2 & B & 3 & 167 & 0,00243190 & 0 \\
+117 & 3 & A & 2 & 141 & 0,00290443 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Las ocho partidas quedaron con entre 24 y 49 unidades de hielo
+sin extraer. La fase final nunca se activó. En una partida histórica
+completa de una versión anterior, CUERVO quedó segundo con 168
+unidades y un Ratio de \(0{,}01524155\) \cite{historico}.
+El resultado del torneo oficial queda pendiente.
+
+\section*{Conclusiones}
+CUERVO integra memoria privada, planificación energética, contratos
+y gobierno colectivo. Las comparaciones controladas cuantifican el
+efecto observado de los mecanismos dentro de horizontes acotados.
+El resultado competitivo principal es que CUERVO lideró dos cortes
+y llegó al límite sin rovers vivos en las ocho partidas. La siguiente
+iteración debe preservar capacidad para extraer las últimas vetas,
+verificar el cierre nativo y volver a medir el límite de latencia
+en las condiciones de competición.
+
+\begin{thebibliography}{9}
+\bibitem{enunciado} UPC, \textit{Enunciado del trabajo final de Tópicos
+en Ciencias de la Computación}, secciones 2.4, 4 y 5.
+\bibitem{codigo} Repositorio del proyecto, \texttt{equipoD.py},
+revisión \texttt{8bf04fd}.
+\bibitem{p13} Evaluación local P13,
+\\
+\path{docs/EXPERIMENTOS_P13.md} y \path{verification/results/experimentos_p13.json}.
+\bibitem{cierre} Evaluación específica de CUERVO,
+\\
+\path{docs/CIERRE_CUERVO.md} y \path{verification/results/experimentos_cuervo.json}.
+\bibitem{p12} Validación de latencia P12,
+\texttt{docs/LATENCIA\_ESTRICTA.md} y
+\href{https://github.com/joako-baneado/mars-multiagent-simulation/actions/runs/47101802338}
+{ejecución de CI 47101802338}.
+\bibitem{historico} Resultados históricos,
+\texttt{informe/resultados\_torneo\_4way.json}.
+\end{thebibliography}
+
+\end{document}

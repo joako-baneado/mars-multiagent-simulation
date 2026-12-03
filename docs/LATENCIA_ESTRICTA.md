@@ -1,12 +1,10 @@
 # Presupuesto estricto de latencia
 
-P12 se inició en `perf/presupuesto-latencia-estricto`, sobre PR #11 fusionado.
-La continuación `perf/memoria-presupuesto-medible` parte del PR #12 fusionado;
-su aceptación sigue pendiente y no inicia P13.
-El criterio sigue siendo **máximo <40 ms por facción y tick**: se suman todas sus
-llamadas a `decidir_unidad`, no se aprueba cada unidad por separado ni se sustituye
-el máximo por media o p99. Una muestra exactamente de 40 ms también incumple.
-La conclusión de aceptación depende de las mediciones registradas al final.
+P12 está acreditado en el entorno Linux documentado, con 10/10 casos bajo
+40 ms por facción y tick. La sección «Veredicto vigente» registra el entorno y
+los máximos observados. Se suman todas las llamadas a `decidir_unidad` de la
+facción durante el tick. Una muestra exactamente de 40 ms incumple el criterio.
+Los ensayos previos quedan como historial de desarrollo.
 
 ## Qué se mide
 
@@ -134,26 +132,18 @@ completa acotada en congestión y trabajo inmediato sin diferir. El conjunto tie
 200 pruebas, incluidas todas las regresiones anteriores y la entrega aislada.
 
 
-## Estado previo al cierre y siguiente investigación
+## Investigación previa al cierre
 
-P12 no se declara terminado mientras existan excedencias en las ventanas
-representativas. El PR se mantiene en borrador: las pruebas funcionales y el cierre
-del fixture final no sustituyen la aceptación de latencia.
+En las versiones experimentales con excedencias, algunas de las pausas de GC
+coincidieron con picos; el reloj de pared también incluyó interrupciones del
+sistema. Hubo turnos que excedieron el umbral sin pausa de GC registrada, y
+turnos con costo interno relevante. Todos los picos se conservaron en las
+mediciones.
 
-Las pausas de GC se registran dentro del presupuesto. Su coincidencia temporal
-explica parte del tiempo observado, pero no demuestra por sí sola que todo el
-costo sea CPU de recolección: el reloj de pared también incluye interrupciones
-del sistema. No se atribuyen todas las excedencias al sistema operativo ni se
-restan esas pausas del máximo. Hay además turnos con incumplimiento externo sin
-pausa registrada y turnos con costo interno relevante.
-
-Para cerrar P12 falta perfilar asignaciones y objetos retenidos por la memoria de
-protocolos, reducir el trabajo restante de percepción/roles y repetir la medición
-estricta de las cuatro facciones en varias cargas y rotaciones. Ese diagnóstico
-debe ejecutarse separado de las ventanas de aceptación. No se permite desactivar
-GC, trasladar decisiones a observadores, compartir percepciones privadas, retirar
-funciones obligatorias o aprobar por p99. P13 y P14 siguen pendientes.
-
+La continuación perfiló asignaciones y objetos retenidos por la memoria de
+protocolos, y repitió la medición estricta de las cuatro facciones en varias
+cargas y rotaciones con el GC habilitado. Los resultados de cada etapa están
+registrados en las secciones siguientes.
 
 ## Medición anterior registrada (base `a976ca8`)
 
@@ -175,7 +165,7 @@ Máximos externos en ms; cada columna corresponde a una facción, no a su letra:
 | Final sintético | Completos | 13.630 | 15.350 | 15.888 | 81.867 | No cumple |
 | Final sintético | Mínimos | 13.768 | 12.667 | 19.435 | 12.297 | Cumple |
 
-**Resultado global: NO CUMPLE. P12 sigue pendiente.** Las cuatro ventanas normales
+**Veredicto de esta versión anterior: no cumple.** Las cuatro ventanas normales
 de 600 ticks y ambos casos finales están incluidos, sin retirar excedencias.
 El cierre nativo se alcanzó en los dos fixtures finales; las ventanas normales
 terminaron al corte y no producen ranking final competitivo.

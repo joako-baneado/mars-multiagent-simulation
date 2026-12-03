@@ -55,9 +55,9 @@ estancamientos, pero su muerte o inactividad no sustituye la condición final na
 Un código 2 conserva los resultados y expresa falta de finalización, no un torneo
 aprobado. `--quick` es un diagnóstico funcional de hasta 12 ticks y puede devolver
 0 con partida incompleta porque no pretende ser un torneo. El flag opcional
-`--check-latency` devuelve 1 si cualquier máximo interno observado de las cuatro
-facciones no es <40 ms. No usa p99 como sustituto ni valida solo C/D. La certificación
-representativa, instrumentación completa y optimización permanecen en P12.
+`--check-latency` devuelve 1 si algún máximo interno o externo observado en A/B/C/D alcanza 40 ms.
+El criterio usa el máximo de cada facción y turno. La aceptación representativa
+de P12 se encuentra en [el veredicto de latencia](LATENCIA_ESTRICTA.md).
 
 ## Identidad, esquinas y sesgo nativo
 
@@ -95,7 +95,7 @@ python benchmark_torneo.py --full --seeds 100 117 --max-ticks 5000 --output eval
 # Compatibilidad explícita; no se presenta como población académica
 python benchmark_torneo.py --quick --compat200
 
-# Exigir además el máximo interno observado de las cuatro facciones
+# Exigir además los máximos interno y externo de las cuatro facciones
 python benchmark_torneo.py --full --seeds 100 --max-ticks 1200 --check-latency --output latencia-observada.json
 
 python -m unittest tests.test_population_evaluation -v
