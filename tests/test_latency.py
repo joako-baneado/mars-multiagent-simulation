@@ -290,6 +290,38 @@ class LatencyTests(unittest.TestCase):
         self.assertTrue(all("decidir_unidad" not in team.__dict__ for team in sim.equipos.values()))
         self.assertTrue(all("_preparar_roles" not in team.__dict__ for team in sim.equipos.values()))
 
+    def test_balance_snapshot_reuses_unchanged_view_and_copies_paid_balance(self):
+        for cls in TEAMS:
+            with self.subTest(strategy=cls.__name__):
+                world = RoleWorld(cls, "A", "rover")
+                unit, mem = make_unit(bateria=80), world.memory
+                mem.saldo_auxilio = unit.bateria
+                self.assertIs(world.team._vista_saldo_rol(unit, mem), unit)
+                mem.saldo_auxilio = unit.bateria - 2
+                paid = world.team._vista_saldo_rol(unit, mem)
+                self.assertIsNot(paid, unit)
+                self.assertEqual(paid.bateria, unit.bateria - 2)
+                self.assertEqual(unit.bateria, 80)
+                for key, value in vars(unit).items():
+                    if key != "bateria":
+                        self.assertEqual(getattr(paid, key), value)
+
+    def test_bookkeeping_keeps_boundary_and_stable_eviction_order(self):
+        from types import SimpleNamespace
+        for cls in TEAMS:
+            with self.subTest(strategy=cls.__name__):
+                team = cls()
+                # Expire only strictly older entries, even if insertion dates differ.
+                mem = SimpleNamespace(cooldowns={"old": 89, "boundary": 90, "new": 91})
+                team._limitar_memoria(mem, "cooldowns", 10, None, 10, 100)
+                self.assertEqual(mem.cooldowns, {"boundary": 90, "new": 91})
+                mem.contratos_cerrados = {"a": {"tick": 90}, "b": {"tick": 90}, "c": {"tick": 91}}
+                team._limitar_memoria(mem, "contratos_cerrados", 2, "tick", 10, 100)
+                self.assertEqual(list(mem.contratos_cerrados), ["b", "c"])
+                mem.reservas_cerradas = {"expired": (0, 99), "valid": (0, 100)}
+                team._limitar_memoria(mem, "reservas_cerradas", 10, 1, 0, 100)
+                self.assertEqual(mem.reservas_cerradas, {"valid": (0, 100)})
+
     def test_policy_wrapper_does_not_retain_world_after_removal(self):
         import weakref
         from verification.policy import PolicyObserver
