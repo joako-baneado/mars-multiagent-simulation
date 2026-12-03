@@ -1,6 +1,8 @@
 # Presupuesto estricto de latencia
 
-P12, rama `perf/presupuesto-latencia-estricto`, sobre PR #11 fusionado.
+P12 se inició en `perf/presupuesto-latencia-estricto`, sobre PR #11 fusionado.
+La continuación `perf/memoria-presupuesto-medible` parte del PR #12 fusionado;
+su aceptación sigue pendiente y no inicia P13.
 El criterio sigue siendo **máximo <40 ms por facción y tick**: se suman todas sus
 llamadas a `decidir_unidad`, no se aprueba cada unidad por separado ni se sustituye
 el máximo por media o p99. Una muestra exactamente de 40 ms también incumple.
@@ -123,13 +125,13 @@ por agotamiento y fase final, como en P11.
 
 ## Regresiones
 
-La batería incluye 21 pruebas específicas de presupuesto: máximo frente a p99,
+La batería incluye 23 pruebas específicas de presupuesto: máximo frente a p99,
 suma de unidades, calentamiento incluido, excepciones, separación de facciones,
 GC sin cambiar configuración, limpieza de wrappers, geometría comparada con el
 motor en toda la rejilla, invalidez de caché ante observación nueva, rechazo de
 viajes imposibles, autorreabastecimiento, desempates de vecinos, planificación
 completa acotada en congestión y trabajo inmediato sin diferir. El conjunto tiene
-198 pruebas, incluidas todas las regresiones anteriores y la entrega aislada.
+200 pruebas, incluidas todas las regresiones anteriores y la entrega aislada.
 
 
 ## Criterio pendiente y siguiente investigación
@@ -153,7 +155,7 @@ GC, trasladar decisiones a observadores, compartir percepciones privadas, retira
 funciones obligatorias o aprobar por p99. P13 y P14 siguen pendientes.
 
 
-## Medición registrada de la versión actual
+## Medición anterior registrada (base `a976ca8`)
 
 [Evidencia compacta y hashes de fuentes](../verification/results/latencia400_validacion.json).
 
@@ -202,3 +204,46 @@ con interrupciones del hilo y sobrecarga instrumental; la cuantización de CPU e
 Windows y el propio perfil impiden usar esa diferencia como una corrección exacta.
 El JSON lo identifica como diagnóstico que nunca certifica el límite. No reemplaza
 ni borra el fixture de aceptación fallido.
+
+
+## Continuación: costos de limpieza y copias
+
+El perfil de 300 ticks, semilla 117, rotación 1, sin observadores de cobertura ni
+políticas, identificó casi 800.000 llamadas al helper de limpieza y unas 157.000
+copias `dataclasses.replace`. Es diagnóstico con cProfile: sus tiempos no acreditan
+el límite. El resumen se conserva dentro de la evidencia de continuación.
+
+La limpieza ahora consulta directamente el campo de fecha, evita crear funciones
+por decisión y conserva los mismos TTL, capacidades y orden estable de expulsión.
+La actualización de versiones y alertas elimina entradas vencidas en el diccionario
+privado existente. Una vista de unidad con saldo sin cambios se reutiliza; si hubo
+un pago se crea la copia ajustada, sin modificar la percepción original. La confianza
+de una observación del tick actual ya es 1 y no necesita volver a calcular `exp`.
+Las regresiones verifican los límites temporales exactos, los empates de expulsión
+y la conservación de la instantánea tras pagos. La batería completa tiene 200 casos.
+
+El workflow `Strict latency observation` mide por separado en un runner Linux de
+GitHub: semillas 100/117/134/151, rotaciones 0/1/2/3, 600 ticks, con observadores
+completos y mínimos, en serie; después mide dos fixtures finales de 300 ticks.
+Registra hardware (`lscpu`), kernel, revisión y versiones. No hay otro experimento
+ni suite funcional en esa VM, pero el runner virtualizado no garantiza ausencia
+de carga del host físico. El job exige ambos grupos exitosos y conserva todos los
+JSON aunque fallen. Sus artefactos se consultan en el workflow del PR de continuación; no se
+considera acreditado un resultado aún en curso ni se ocultan los fallos de Windows.
+
+
+Resultados de continuación en Windows (máximos externos, ms):
+
+| Caso | Observadores | A | B | C | D | Veredicto |
+|---|---|---:|---:|---:|---:|---|
+| Semilla 100, rotación 0 | Completos | 35.423 | 35.701 | 44.299 | 51.185 | No cumple |
+| Semilla 100, rotación 0 | Mínimos | 35.248 | 31.216 | 26.710 | 46.391 | No cumple |
+| Semilla 117, rotación 1 | Completos | 35.564 | 42.404 | 36.460 | 34.623 | No cumple |
+| Semilla 117, rotación 1 | Mínimos | 56.507 | 29.405 | 47.147 | 38.673 | No cumple |
+| Final sintético | Completos | 30.394 | 51.587 | 24.450 | 30.667 | No cumple |
+| Final sintético | Mínimos | 30.231 | 29.327 | 28.841 | 27.347 | Cumple |
+
+La continuación **tampoco cumple** en Windows. Todas las excedencias permanecen
+en `follow_up` del JSON; los grupos anteriores conservan sus fuentes originales.
+Los recursos, baterías, activas/muertas e hielo restante de las cuatro ventanas
+coincidieron con la versión previa; no se afirma igualdad de toda la traza.
