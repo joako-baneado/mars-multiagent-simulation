@@ -1,0 +1,2 @@
+# Runtime only; plotting/training dependencies remain in requirements.txt.
+pygame==2.6.1
