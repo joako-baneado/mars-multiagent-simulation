@@ -30,12 +30,12 @@ jobs:
       - name: Four corners, four seeds, both observer modes, sequential
         id: normal
         continue-on-error: true
-        run: python -m verification.latency_scenarios --seeds 100 117 134 151 --rotations 0 1 2 3 --ticks 600 --metrics both --output latency-results/normal.json
+        run: python -m verification.latency_scenarios --seeds 100 117 134 151 --rotations 0 1 2 3 --ticks 600 --metrics both --isolate-cases --output latency-results/normal.json
       - name: Explicit synthetic final phase, both observer modes
         id: final
         if: ${{ always() && steps.normal.outcome != 'skipped' }}
         continue-on-error: true
-        run: python -m verification.latency_scenarios --seeds 100 --rotations 0 --ticks 300 --metrics both --final-fixture --output latency-results/final.json
+        run: python -m verification.latency_scenarios --seeds 100 --rotations 0 --ticks 300 --metrics both --isolate-cases --final-fixture --output latency-results/final.json
       - name: Preserve all timing evidence, including failed cases
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
