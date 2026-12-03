@@ -134,7 +134,7 @@ completa acotada en congestión y trabajo inmediato sin diferir. El conjunto tie
 200 pruebas, incluidas todas las regresiones anteriores y la entrega aislada.
 
 
-## Criterio pendiente y siguiente investigación
+## Estado previo al cierre y siguiente investigación
 
 P12 no se declara terminado mientras existan excedencias en las ventanas
 representativas. El PR se mantiene en borrador: las pruebas funcionales y el cierre
@@ -247,3 +247,78 @@ La continuación **tampoco cumple** en Windows. Todas las excedencias permanecen
 en `follow_up` del JSON; los grupos anteriores conservan sus fuentes originales.
 Los recursos, baterías, activas/muertas e hielo restante de las cuatro ventanas
 coincidieron con la versión previa; no se afirma igualdad de toda la traza.
+
+
+## Cierre solicitado directamente en main: runtime e instrumentación
+
+Las muestras individuales de rol se almacenan como `array('d')`, conservando cada
+valor sin mantener un objeto Python por número. El runner puede usar
+`--isolate-cases`: un proceso nuevo por caso, secuencial, con todos los ticks fríos,
+sin modificar umbrales, forzar colecciones ni desactivar GC. Así, los JSON de casos
+anteriores retenidos por el coordinador no incrementan el grafo que recorre el GC
+del caso siguiente. Los procesos siguen usando el motor y agentes completos.
+
+Además se separan dependencias: `requirements-simulation.txt` contiene Pygame
+2.6.1; `requirements.txt` usa el runtime mínimo por defecto y
+`requirements-analysis.txt` conserva análisis y figuras. En un venv nuevo de Python
+3.12 no se instala setuptools automáticamente. Pygame usa su fallback estándar en
+ausencia de `pkg_resources`; sin NumPy opcional tampoco lo importa. No se manipula
+`sys.modules`, el recolector ni las percepciones. Esta es una condición de runtime
+explícita, no una garantía para entornos con otras dependencias instaladas.
+
+El benchmark histórico importa Matplotlib solo al generar figuras. Las 202 pruebas
+se ejecutan completas en el runtime medido antes de iniciar casos independientes.
+El observador registra las dependencias opcionales efectivamente cargadas. Los
+resultados anteriores con el entorno completo siguen siendo fallos y se conservan.
+
+
+La medición de Python 3.12 no acreditó el límite y se conserva como negativa.
+El runtime final en comprobación usa Python 3.11, un venv nuevo con Pygame y sin
+setuptools (herramienta de build no requerida por el motor). Esto evita cargar
+`pkg_resources`, sus dependencias y NumPy opcional. La configuración queda visible
+en el workflow y en los resultados, sin descargar módulos de `sys.modules` ni
+cambiar el estado/umbrales del GC. La compatibilidad funcional con Python 3.12 se
+verificó con las 202 pruebas; no equivale a acreditar allí los 40 ms.
+
+
+## Veredicto vigente: P12 acreditado en el runtime documentado
+
+[CI de aceptación](https://github.com/joako-baneado/mars-multiagent-simulation/actions/runs/47101802338)
+y [evidencia persistente](../verification/results/latencia_runtime_validado.json).
+Fuentes medidas: `bfe4a06`; se verifican sus hashes contra las fuentes entregadas.
+Las secciones anteriores son el historial de fallos, no el veredicto de esta versión.
+
+**10/10 casos cumplen; cero excedencias >=40 ms en A/B/C/D.** Ocho ventanas
+normales de 600 ticks (semillas 100/117/134/151, rotaciones 0/1/2/3, observadores
+completos/mínimos) y dos fixtures finales sintéticos con cierre nativo completo.
+Los máximos agregados por facción/tick, incluyendo calentamiento y GC, fueron:
+
+| Facción | Máximo externo (ms) |
+|---|---:|
+| A | 19,964 |
+| B | 22,166 |
+| C | 23,450 |
+| D | 24,554 |
+
+Máximo interno de las cuatro facciones: **23,356 ms**. Máximo externo: **24,554 ms**.
+No se sustituyó el máximo por media/p99 ni se descartaron muestras. La evidencia
+incluye distribuciones, grupos de calentamiento, roles, llamadas/ticks lentos,
+pausas de GC, fuentes y digest del ZIP original; conserva también los intentos fallidos.
+
+Entorno: Ubuntu 26.04.1, Linux 7.0.0-1020-azure, AMD EPYC 9V45 96-Core Processor
+(modelo del host), **4 CPU lógicas asignadas**, CPython 3.11.18, Pygame 2.6.1.
+Runtime virtual nuevo sin NumPy/pkg_resources/setuptools cargados, un caso por
+proceso, un worker, ejecución secuencial. GC habilitado con 700/10/10, prioridad
+y afinidad sin cambios. La VM no ejecutó tests simultáneos al medir; la carga del
+host físico no se controla. Las 203 pruebas completas pasaron en este runtime,
+además de los jobs de compatibilidad de Python 3.10/3.11.
+
+La cobertura ahora agrupa actualizaciones monótonas y evita repetir huellas ya
+vigentes. Una referencia independiente recorre todas las celdas y verifica fechas,
+primeras atribuciones y visitas, incluidos ticks repetidos/fuera de orden.
+No informa observaciones a los agentes ni modifica sus decisiones.
+
+Este cierre acredita el entorno indicado. **No acredita Windows con la carga de
+los experimentos locales ni todos los runtimes posibles**: esos fallos permanecen
+en el JSON. Tampoco convierte las ventanas cortadas a 600 ticks en torneos completos
+ni los fixtures finales en victorias. P13 debe estudiar resultados competitivos.
