@@ -207,3 +207,20 @@ modos de observadores en serie y dos fixtures finales. Preserva JSON, `lscpu`,
 kernel y revisión incluso al incumplir; su último paso exige éxito de ambos grupos.
 No reemplaza ni borra las mediciones fallidas de Windows. No hay aprobación por
 p99 ni pruebas funcionales concurrentes en ese runner.
+
+
+## Cierre de P12
+
+203 pruebas completas aprobadas en el runtime mínimo y compatibilidad Python
+3.10/3.11. La prueba adicional de cobertura contrasta cada celda, fechas, primeras
+atribuciones y visitas con un recorrido independiente, incluyendo desorden temporal.
+El runner aislado verifica ticks fríos y cortes incompletos sin aprobación; las
+muestras compactas conservan valores exactos.
+
+Los ocho casos normales y dos finales de
+[CI 47101802338](https://github.com/joako-baneado/mars-multiagent-simulation/actions/runs/47101802338)
+cumplen máximos internos/externos <40 ms, máximo externo 24,554 ms. Fuentes, CPU,
+versiones, GC y antecedentes negativos se conservan en
+[latencia_runtime_validado.json](../verification/results/latencia_runtime_validado.json).
+La acreditación se limita al runtime reproducible documentado; no declara aprobadas
+las ejecuciones fallidas de Windows ni otras versiones de Python.
