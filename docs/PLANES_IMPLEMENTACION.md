@@ -1,6 +1,6 @@
 # Planes de implementación — Mars Multiagent Simulation
 
-Estado: PR #1 a #7 fusionados; utilidad y costos energéticos implementados en revisión. Planes siguientes pendientes.
+Estado: PR #1 a #11 fusionados. P12 en implementación y validación estricta; P13 y P14 pendientes.
 
 Repositorio: https://github.com/joako-baneado/mars-multiagent-simulation
 
@@ -411,7 +411,7 @@ actualizar el registro antes de continuar.
 | P08 | Fusionado | fix/utilidad-costos-energeticos | [PR #8](https://github.com/joako-baneado/mars-multiagent-simulation/pull/8) |
 | P09 | Fusionado | feature/gobierno-colectivo-resiliente | [PR #9](https://github.com/joako-baneado/mars-multiagent-simulation/pull/9) |
 | P10 | Fusionado | feature/difusion-politicas-colectivas | [PR #10](https://github.com/joako-baneado/mars-multiagent-simulation/pull/10) |
-| P11 | Implementado; pendiente de revisión y merge | test/evaluacion-cuatrocientas-unidades | PR asociado a esta rama |
-| P12 | Pendiente | perf/presupuesto-latencia-estricto | — |
+| P11 | Fusionado | test/evaluacion-cuatrocientas-unidades | [PR #11](https://github.com/joako-baneado/mars-multiagent-simulation/pull/11) |
+| P12 | PR en borrador; aceptación de latencia pendiente | perf/presupuesto-latencia-estricto | Véase [medición estricta](LATENCIA_ESTRICTA.md) |
 | P13 | Pendiente | test/experimentos-resultados-reproducibles | — |
 | P14 | Pendiente | docs/informe-entrega-verificados | — |
