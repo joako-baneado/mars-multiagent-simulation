@@ -350,6 +350,29 @@ class LatencyTests(unittest.TestCase):
         self.assertEqual(result["simulation"]["status"], "incomplete")
         self.assertFalse(result["passed"])
 
+    def test_fresh_process_preserves_cold_ticks_and_incomplete_verdict(self):
+        from verification.latency_scenarios import isolated_run, source_fingerprints
+        result = isolated_run(100, 0, 1, False, final_fixture=True)
+        self.assertTrue(result["fresh_process"])
+        self.assertEqual(result["source_sha256"], source_fingerprints())
+        self.assertEqual(result["ticks"], 1)
+        self.assertFalse(result["passed"])
+        self.assertTrue(result["warmup_included_in_verdict"])
+        for timing in result["timing"].values():
+            self.assertEqual(timing["groups"]["warmup"]["outer"]["samples"], 1)
+            self.assertGreater(timing["calls"], 0)
+
+    def test_role_samples_are_unboxed_and_exact(self):
+        from array import array
+        observer = LatencyObserver(clock=clock(0, 1_000_000))
+        team = TimedTeam(inner=.5)
+        observer.wrap(team, "A")
+        team.decidir_unidad(make_unit(), make_perception(tick=1), None)
+        values = observer.roles[("A", "rover")]
+        self.assertIsInstance(values["samples"], array)
+        self.assertEqual(list(values["samples"]), [1.])
+        self.assertEqual(observer.result("A", 1)["per_role_call"]["rover"]["inner"]["mean_ms"], .5)
+
     def test_partial_multi_run_checkpoint_cannot_claim_pass(self):
         from verification import latency_scenarios
         with tempfile.TemporaryDirectory() as directory:
