@@ -33,7 +33,7 @@ class CoverageObserver:
             state = self.teams[unit.equipo] = {
                 "roles": {r: {} for r in self.RADII}, "last": {},
                 "new_by_role": {r: 0 for r in self.RADII}, "sightings": 0,
-                "curve": deque(maxlen=self.max_samples)}
+                "curve": deque(maxlen=self.max_samples), "latest_tick": None, "seen_footprints": {}}
         radius = self.RADII[unit.tipo]
         key = unit.pos, radius
         cells = self.footprints.get(key)
@@ -46,21 +46,40 @@ class CoverageObserver:
             if len(self.footprints) >= 256:
                 del self.footprints[next(iter(self.footprints))]
             self.footprints[key] = cells  # Static geometry only; never sent to a strategy.
+        seen = state["seen_footprints"]
+        seen_key = (unit.tipo, key)
+        previous_tick = seen.get(seen_key)
+        if previous_tick is not None and tick <= previous_tick:
+            state["sightings"] += len(cells)
+            return  # Every cell/role already has this or a newer timestamp.
         last, role = state["last"], state["roles"][unit.tipo]
-        last_get, role_get = last.get, role.get
-        discoveries = 0
-        for cell in cells:
-            previous = last_get(cell)
-            if previous is None:
-                discoveries += 1
-                last[cell] = tick
-            elif tick > previous:
-                last[cell] = tick
-            previous_role = role_get(cell)
-            if previous_role is None or tick > previous_role:
-                role[cell] = tick
+        latest = state["latest_tick"]
+        if latest is None or tick >= latest:
+            # Monotone native decisions: C-level bulk updates preserve exact dates.
+            before = len(last)
+            updates = dict.fromkeys(cells, tick)
+            last.update(updates)
+            role.update(updates)
+            discoveries = len(last) - before
+            state["latest_tick"] = tick
+        else:
+            # Keep the same max-date semantics for diagnostic out-of-order input.
+            discoveries = 0
+            for cell in cells:
+                previous = last.get(cell)
+                if previous is None:
+                    discoveries += 1
+                    last[cell] = tick
+                elif tick > previous:
+                    last[cell] = tick
+                previous_role = role.get(cell)
+                if previous_role is None or tick > previous_role:
+                    role[cell] = tick
         state["new_by_role"][unit.tipo] += discoveries
         state["sightings"] += len(cells)
+        if len(seen) >= 256 and seen_key not in seen:
+            del seen[next(iter(seen))]
+        seen[seen_key] = tick
 
     def wrap(self, team):
         decide = team.decidir_unidad
