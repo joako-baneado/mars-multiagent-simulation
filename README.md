@@ -236,3 +236,23 @@ Todos los detalles matemáticos, diagramas TikZ, comparativa de los 4 equipos, p
 ## Licencia
 
 Distribuido bajo licencia **MIT**. Consulta [`LICENSE`](LICENSE) para más información.
+
+
+## Runtime reproducible para medir latencia
+
+El motor solo requiere Pygame. Para medir P12, crea un entorno nuevo con Python
+3.12 e instala `requirements-simulation.txt`; no reutilices el entorno de análisis.
+Python 3.12 no incluye setuptools en los entornos nuevos. Pygame conserva su API y
+usa su alternativa estándar cuando `pkg_resources` no está instalado.
+
+```powershell
+py -3.12 -m venv .venv-simulacion
+.venv-simulacion\Scripts\python -m pip install -r requirements-simulation.txt
+.venv-simulacion\Scripts\python -m verification.latency_scenarios --seeds 100 117 134 151 --rotations 0 1 2 3 --ticks 600 --metrics both --isolate-cases --output latencia.json
+```
+
+En Linux, usa `python3.12 -m venv .venv-simulacion` y
+`.venv-simulacion/bin/python` en los comandos siguientes. Para generar figuras,
+instala `requirements-analysis.txt` en un entorno de análisis. No se eliminan las figuras:
+Matplotlib se carga cuando se solicitan. Los resultados con el entorno completo
+se conservan en [la evidencia de latencia](docs/LATENCIA_ESTRICTA.md).
