@@ -10,6 +10,9 @@ import os
 from pathlib import Path
 import platform
 import random
+import subprocess
+import sys
+import tempfile
 import time
 
 import pygame
@@ -79,6 +82,32 @@ def environment():
             "host_load": "No other experiment or test launched by this command; desktop/OS load is not controlled."}
 
 
+def isolated_run(seed, rotation, ticks, metrics, *, profile_stages=False, thread_cpu=False,
+                 final_fixture=False, progress=None):
+    """Fresh sequential process; retain all cold decisions and default GC policy."""
+    with tempfile.TemporaryDirectory(prefix="mars-latency-") as directory:
+        output = Path(directory) / "case.json"
+        command = [sys.executable, "-m", "verification.latency_scenarios", "--seeds", str(seed),
+                   "--rotations", str(rotation), "--ticks", str(ticks), "--metrics",
+                   "full" if metrics else "minimal", "--output", str(output)]
+        for enabled, flag in ((profile_stages, "--profile-stages"), (thread_cpu, "--thread-cpu"),
+                              (final_fixture, "--final-fixture")):
+            if enabled:
+                command.append(flag)
+        completed = subprocess.run(command, cwd=ROOT, check=False)
+        if completed.returncode not in (0, 1) or not output.exists():
+            raise RuntimeError("Isolated case failed before producing evidence")
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        if not payload["complete"] or payload["runs_completed"] != 1:
+            raise RuntimeError("Isolated case produced an incomplete checkpoint")
+        result = payload["results"][0]
+        if payload["source_sha256"] != source_fingerprints():
+            raise RuntimeError("Isolated process used different sources")
+        result["environment"] = payload["environment"]
+        result["fresh_process"] = True
+        return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", type=int, nargs="+", default=[100, 117])
@@ -88,6 +117,7 @@ def main():
     parser.add_argument("--final-fixture", action="store_true", help="Agotamiento inicial sintetico para medir fase final con 400 unidades")
     parser.add_argument("--thread-cpu", action="store_true", help="Diagnostico opcional de CPU; no sustituye tiempo de pared")
     parser.add_argument("--profile-stages", action="store_true", help="Diagnostico inclusivo; nunca acredita el limite")
+    parser.add_argument("--isolate-cases", action="store_true", help="Un proceso nuevo por caso, en serie, sin cambiar GC ni excluir calentamiento")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.ticks < 1 or len(args.seeds) != len(args.rotations) or any(r not in range(4) for r in args.rotations):
@@ -99,7 +129,8 @@ def main():
     expected = len(args.seeds) * len(modes)
     for seed, rotation in zip(args.seeds, args.rotations):
         for metrics in modes:
-            result = run(seed, rotation, args.ticks, metrics, profile_stages=args.profile_stages, thread_cpu=args.thread_cpu,
+            runner = isolated_run if args.isolate_cases else run
+            result = runner(seed, rotation, args.ticks, metrics, profile_stages=args.profile_stages, thread_cpu=args.thread_cpu,
                          final_fixture=args.final_fixture, progress=progress)
             if results and result.get("source_sha256") != results[0].get("source_sha256"):
                 raise RuntimeError("Runs do not use the same candidate sources")
@@ -107,7 +138,7 @@ def main():
             print(json.dumps({"seed": seed, "rotation": rotation, "metrics": metrics, "passed": result["passed"],
                 "max_outer_ms": {f: t["outer_team_tick"]["max_ms"] for f, t in result["timing"].items()}}), flush=True)
             payload = {"schema": "strict-latency-v1", "environment": environment(), "threshold_ms": 40.,
-                "no_removed_agent_features": True, "results": results,
+                "no_removed_agent_features": True, "fresh_process_per_case": args.isolate_cases, "results": results,
                 "runs_expected": expected, "runs_completed": len(results), "complete": len(results) == expected,
                 "passed": len(results) == expected and all(r["passed"] for r in results),
                 "source_sha256": source_fingerprints()}
