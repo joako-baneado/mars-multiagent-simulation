@@ -74,5 +74,5 @@ python -m zipfile -c Proyecto_EquipoD.zip equipoD.py informe/Informe_EquipoD.pdf
 python -m zipfile -l Proyecto_EquipoD.zip
 ```
 
-El PDF resultante tiene siete páginas A4. El ZIP académico de la letra D
+El PDF comparativo resultante tiene nueve páginas A4. El ZIP académico de la letra D
 contiene únicamente `equipoD.py` e `Informe_EquipoD.pdf` en la raíz.

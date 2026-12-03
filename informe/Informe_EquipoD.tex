@@ -18,30 +18,38 @@
 \renewcommand{\refname}{Referencias}
 
 
-\title{\textbf{CUERVO}\\Diseño y evaluación de una facción multiagente en Marte}
-\author{Joaquín Basas, Joaquín Alvarado y Johan Quispe\\[2pt]
+
+\title{\textbf{Diseño, Implementación y Evaluación de un Sistema Multiagente Competitivo en Marte}}
+\author{Joaquín Basas, Joaquín Alvarado, Johan Quispe\\[0.2cm]
 \small Tópicos en Ciencias de la Computación (CC58)\\
-\small Universidad Peruana de Ciencias Aplicadas}
-\date{Trabajo Final · Diciembre de 2026}
+\small Universidad Peruana de Ciencias Aplicadas (UPC)\\
+\small Lima, Perú}
+\date{22 de noviembre de 2026\\[2pt]\small Revisión del 3 de diciembre de 2026}
 
 \begin{document}
 \maketitle
 
+
 \begin{abstract}
-CUERVO coordina rovers, drones exploradores y recargadores con memoria
-privada, evaluación energética, mensajes FIPA-ACL, subastas y elección
-colectiva. Se evaluó en ocho partidas locales de 400 unidades, con dos
-semillas y cuatro rotaciones por semilla. CUERVO lideró dos cortes
-provisionales y alcanzó un mejor Ratio observado de \(0{,}00340317\),
-con 202 unidades de hielo depositadas. Las ocho partidas conservaron
-hielo al corte y quedaron sin clasificación final. El informe documenta
-el diseño de CUERVO, sus mediciones y las pruebas pendientes.
+Se investigó la eficiencia competitiva de cuatro estrategias
+descentralizadas para recolectar hielo en Marte: LA AGENCIA, RAVAGERS,
+COLMENA y CUERVO. Se compararon ocho partidas de 400 unidades, con dos
+semillas y cuatro rotaciones de base por semilla. LA AGENCIA obtuvo el
+mayor Ratio medio al corte (\(0{,}00284848\)). CUERVO obtuvo el menor
+consumo medio de batería, el segundo Ratio medio
+(\(0{,}00255514\)) y dos primeros puestos provisionales. Las ocho
+partidas quedaron con hielo pendiente, por lo que la clasificación
+competitiva no se cerró. Se eligió CUERVO para la entrega técnica y se
+estudiaron por separado su mensajería, sus subastas, su gobernanza y
+la sensibilidad de su utilidad al peso de tormenta.
 \end{abstract}
 
 \section*{Objetivo, entorno y criterio de evaluación}
-El objetivo es recolectar y depositar hielo con el menor gasto de batería
-posible mediante decisiones descentralizadas que se adapten a la presión
-rival, la carroña disponible y el riesgo de tormenta.
+La investigación evalúa cómo cuatro estrategias descentralizadas
+intercambian volumen de hielo, gasto de batería y supervivencia en el
+mismo entorno competitivo. La pregunta es qué facciones reúnen más
+hielo por unidad de energía y qué limitaciones aparecen al
+evaluarlas bajo un protocolo común.
 El mapa mide \(60\times45\) celdas. Cada facción dispone de 60 rovers,
 30 drones exploradores y 10 drones recargadores. CUERVO se implementa
 en \texttt{equipoD.py} y hereda de \texttt{EquipoBase}.
@@ -57,6 +65,45 @@ El Ratio es
 \]
 La clasificación se cierra después de agotar el hielo y completar
 los 30 segundos de fase final con dos tormentas adicionales.
+
+\section*{Diseño comparativo de las cuatro facciones}
+Las cuatro implementaciones conservan la interfaz de \texttt{EquipoBase},
+la percepción bajo niebla de guerra, la memoria privada y el motor de
+simulación. Sus diferencias están en la organización de la exploración,
+la selección de tareas y el gobierno colectivo \cite{codigo}.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+Facción & Exploración y asignación & Coordinación y gobierno \\
+\midrule
+LA AGENCIA & Patrulla por sectores y selección por utilidad
+energética, con planificación acotada. &
+Subastas para vetas, carroña y rescates. Deliberación ordinal con
+Copeland como respaldo. \\
+RAVAGERS & Presión temprana hacia el centro, combinada con
+recolección en el cuadrante propio. &
+Subastas selectivas para recursos y rescates. Elección Condorcet
+con respaldo Copeland. \\
+COLMENA & Exploración por anillos alrededor de la base y
+encadenamiento de lotes de vetas. &
+Reportes agrupados, subastas por costo y triaje de rescates.
+Votación ponderada por condiciones de crisis. \\
+CUERVO & Patrulla en dos alas y priorización de vetas según
+la presión de rivales visibles. &
+Subastas para hielo, carroña y rescate. Aprobación con
+desempate Copeland. \\
+\bottomrule
+\end{tabularx}
+\caption{Criterios de diseño observados en las cuatro implementaciones.}
+\end{table}
+
+Las secciones siguientes detallan las seis sesiones de la estrategia
+CUERVO, seleccionada para la entrega. La evaluación competitiva mide a
+las cuatro facciones en conjunto y el diagnóstico de mecanismos
+interviene únicamente sobre CUERVO.
 
 \section{Percepción y memoria espacial}
 Cada unidad mantiene su propio estado en \texttt{MemoriaCuervo}.
@@ -401,7 +448,11 @@ el entorno objetivo de la entrega \cite{p13}.
 
 \section*{Evaluación experimental}
 \label{sec:evaluacion}
-\subsection*{Sensibilidad del peso de tormenta}
+La comparación entre equipos usa las configuraciones base. Los
+experimentos de sensibilidad y ablación son diagnósticos de CUERVO
+y se interpretan por separado.
+
+\subsection*{Sensibilidad del peso de tormenta de CUERVO}
 Se reservó la semilla 11 para calibración y se usó un corte de 160 ticks.
 La tabla conserva el mismo escenario y ubicación inicial para los tres
 multiplicadores de \(d\). Los demás parámetros quedaron fijos.
@@ -472,56 +523,142 @@ un efecto dependiente del escenario. Una muestra de dos semillas
 con una sola rotación permite describir los pares y deja abierta la
 generalización a partidas cerradas \cite{cierre}.
 
-\subsection*{Partidas competitivas}
 
-Se evaluó la revisión \texttt{8bf04fd} con 400 unidades y un máximo de
-5.000 ticks. Cada facción pasó por las cuatro ubicaciones en cada
-semilla. La letra identifica la ubicación asignada a CUERVO
-en esa corrida \cite{p13}. La evaluación se reproduce desde el entorno de simulación.
+\subsection*{Partidas competitivas de las cuatro facciones}
+
+Se ejecutaron ocho partidas de 400 unidades sobre la revisión
+\texttt{8bf04fd}. Para cada semilla, 100 y 117, se recorrieron las cuatro
+rotaciones de base. En cada bloque cada estrategia ocupó una vez cada
+esquina y letra. El tope de evaluación fue 5.000 ticks, con un mismo
+protocolo para los cuatro equipos. Se registraron hielo depositado,
+batería total, cobertura y supervivencia de rovers \cite{p13}.
 
 \begin{verbatim}
 python benchmark_torneo.py --full --seeds 100 117 --max-ticks 5000 \
   --output torneo400.json
 \end{verbatim}
 
+Las ocho partidas quedaron con entre 24 y 49 unidades de hielo sin
+extraer. En ninguna se activó la fase final; las posiciones y los Ratios
+de las tablas siguientes se refieren al corte. El promedio de Ratio es
+la media aritmética de los ocho cocientes de cada facción, con el mismo
+peso para cada rotación.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{rr rrrr r}
+\toprule
+Semilla & Rot. & LA AGENCIA & RAVAGERS & COLMENA & CUERVO & Hielo restante \\
+\midrule
+100 & 0 & 0,00273373 & 0,00140607 & \textbf{0,00325344} & 0,00219481 & 35 \\
+100 & 1 & 0,00260662 & 0,00212495 & 0,00107265 & \textbf{0,00321808} & 49 \\
+100 & 2 & \textbf{0,00382024} & 0,00195784 & 0,00214070 & 0,00179958 & 34 \\
+100 & 3 & 0,00231070 & 0,00227352 & 0,00184581 & \textbf{0,00340317} & 40 \\
+117 & 0 & \textbf{0,00311550} & 0,00278930 & 0,00245241 & 0,00200433 & 31 \\
+117 & 1 & 0,00193756 & \textbf{0,00387497} & 0,00250090 & 0,00248478 & 24 \\
+117 & 2 & \textbf{0,00297704} & 0,00132420 & 0,00268058 & 0,00243190 & 33 \\
+117 & 3 & \textbf{0,00328648} & 0,00186478 & 0,00160890 & 0,00290443 & 48 \\
+\bottomrule
+\end{tabular}
+\caption{Ratio provisional de cada equipo. En negrita, el mayor del corte.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+Facción & Hielo medio & Batería media & Ratio medio & Puesto medio & Lideratos \\
+\midrule
+LA AGENCIA & 182,12 & 65.372,50 & 0,00284848 & 1,750 & 4 \\
+RAVAGERS & 131,25 & 63.597,62 & 0,00220195 & 2,875 & 1 \\
+COLMENA & 144,12 & 72.749,38 & 0,00219442 & 2,750 & 1 \\
+CUERVO & 149,75 & 59.931,75 & 0,00255514 & 2,625 & 2 \\
+\bottomrule
+\end{tabular}
+\caption{Comparación al corte. El puesto 1 indica el mayor Ratio de una corrida.}
+\end{table}
+
+\paragraph{Eficiencia y volumen.}
+LA AGENCIA obtuvo el mayor Ratio medio y el mayor volumen medio
+depositado. CUERVO registró el menor consumo medio de batería,
+\(59.931{,}75\) puntos, un 8,3\,\% menos que LA AGENCIA, y
+consiguió el segundo Ratio medio. Sus dos lideratos fueron en
+la semilla 100, rotaciones 1 y 3. En la rotación 3 depositó 202
+unidades con un Ratio de \(0{,}00340317\).
+RAVAGERS alcanzó el mayor Ratio individual del conjunto,
+\(0{,}00387497\) en la semilla 117, rotación 1. COLMENA
+lideró el corte de la semilla 100, rotación 0.
+
+\paragraph{Cobertura y supervivencia.}
+La cobertura es el porcentaje acumulado de celdas observadas por al
+menos una unidad de la facción. El consumo total depende también de
+cuántas unidades permanecen activas y cuánto tiempo actúan.
+CUERVO llegó sin rovers vivos a los ocho cortes, por lo que su menor
+gasto observado debe interpretarse junto con esa pérdida de capacidad.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+Facción & Cobertura media & Cortes con rovers vivos & Rovers vivos acumulados \\
+\midrule
+LA AGENCIA & 91,62\,\% & 2 & 10 \\
+RAVAGERS & 77,68\,\% & 2 & 16 \\
+COLMENA & 89,58\,\% & 0 & 0 \\
+CUERVO & 85,60\,\% & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\caption{Cobertura acumulada y supervivencia al tick 5.000 en las ocho corridas.}
+\end{table}
+
+\subsection*{Antecedente con cierre completo}
+La prueba histórica de 400 unidades corresponde a una versión anterior
+y a una sola rotación. El hielo se agotó y la partida terminó en el
+tick 839. COLMENA quedó primera y CUERVO, segundo. Este antecedente
+se reporta por separado de los ocho cortes de la versión actual
+\cite{historico}.
+
 \begin{center}
 \small
-\begin{tabular}{rrrrrrr}
+\begin{tabular}{rlrr}
 \toprule
-Semilla & Rot. & Letra & Puesto al corte & Hielo & Ratio & Rovers vivos \\
+Puesto & Facción & Hielo depositado & Ratio final \\
 \midrule
-100 & 0 & D & 3 & 159 & 0,00219481 & 0 \\
-100 & 1 & C & 1 & 139 & 0,00321808 & 0 \\
-100 & 2 & B & 4 & 124 & 0,00179958 & 0 \\
-100 & 3 & A & 1 & 202 & 0,00340317 & 0 \\
-117 & 0 & D & 4 & 117 & 0,00200433 & 0 \\
-117 & 1 & C & 3 & 149 & 0,00248478 & 0 \\
-117 & 2 & B & 3 & 167 & 0,00243190 & 0 \\
-117 & 3 & A & 2 & 141 & 0,00290443 & 0 \\
+1 & COLMENA & 193 & 0,01877067 \\
+2 & CUERVO & 168 & 0,01524155 \\
+3 & RAVAGERS & 156 & 0,01353638 \\
+4 & LA AGENCIA & 115 & 0,00973257 \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Las ocho partidas quedaron con entre 24 y 49 unidades de hielo
-sin extraer. La fase final nunca se activó. En una partida histórica
-completa de una versión anterior, CUERVO quedó segundo con 168
-unidades y un Ratio de \(0{,}01524155\) \cite{historico}.
-El resultado del torneo oficial queda pendiente.
-
 \section*{Conclusiones}
-CUERVO integra memoria privada, planificación energética, contratos
-y gobierno colectivo. Las comparaciones controladas cuantifican el
-efecto observado de los mecanismos dentro de horizontes acotados.
-El resultado competitivo principal es que CUERVO lideró dos cortes
-y llegó al límite sin rovers vivos en las ocho partidas. La siguiente
-iteración debe preservar capacidad para extraer las últimas vetas,
-verificar el cierre nativo y volver a medir el límite de latencia
-en las condiciones de competición.
+
+\textbf{CUERVO ganó la comparación de consumo medio de batería}
+y fue seleccionado como equipo de la entrega técnica. Lideró dos
+cortes y obtuvo el segundo Ratio medio. Su principal limitación
+fue llegar sin rovers vivos a los ocho cortes.
+
+La comparación también muestra fortalezas de las otras estrategias.
+LA AGENCIA tuvo el mayor Ratio medio y el mayor hielo medio depositado;
+RAVAGERS logró el mejor Ratio individual al corte y COLMENA ganó la
+partida histórica completa. Los ocho ensayos de la versión actual
+terminaron con hielo pendiente. El ganador por Ratio final y el
+puesto oficial del curso siguen por determinar.
+
+La evaluación compara estrategias completas en dos semillas. Las
+diferencias entre facciones no identifican por sí solas qué mecanismo
+produjo cada resultado. Los diagnósticos específicos de CUERVO ayudan
+a medir la contribución de sus mecanismos y señalan como prioridad
+conservar rovers para las últimas vetas.
 
 \begin{thebibliography}{9}
 \bibitem{enunciado} UPC, \textit{Enunciado del trabajo final de Tópicos
 en Ciencias de la Computación}, secciones 2.4, 4 y 5.
-\bibitem{codigo} Repositorio del proyecto, \texttt{equipoD.py},
+\bibitem{codigo} Repositorio del proyecto, \texttt{equipoA.py}, \texttt{equipoB.py}, \texttt{equipoC.py} y \texttt{equipoD.py},
 revisión \texttt{8bf04fd}.
 \bibitem{p13} Evaluación local P13,
 \\
