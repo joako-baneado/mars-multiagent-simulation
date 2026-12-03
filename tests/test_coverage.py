@@ -94,3 +94,29 @@ class CoverageTests(unittest.TestCase):
             self.assertGreater(coverage["cells_by_role"]["dron_explorador"], 0)
         reference = ejecutar_simulacion(seed=100, max_ticks=4)
         self.assertEqual(reference["cobertura_por_tick"][4], reference["coverage"]["total_cells"])
+
+    def test_bulk_updates_match_naive_dates_and_attribution(self):
+        observer = CoverageObserver((20, 20))
+        last, roles = {}, {r: {} for r in observer.RADII}
+        first = {r: 0 for r in roles}
+        sightings = 0
+        sequence = [(8, 8, "rover", 5), (8, 8, "rover", 5),
+                    (9, 8, "dron_explorador", 6), (7, 8, "rover", 3),
+                    (8, 8, "dron_recarga", 2), (8, 8, "rover", 10)]
+        for x, y, role, tick in sequence:
+            unit = make_unit(pos=(x, y), tipo=role)
+            radius = observer.RADII[role]
+            for cx in range(max(0, x-radius), min(20, x+radius+1)):
+                for cy in range(max(0, y-radius), min(20, y+radius+1)):
+                    cell = cx, cy
+                    if cell not in last:
+                        first[role] += 1
+                    last[cell] = max(last.get(cell, tick), tick)
+                    roles[role][cell] = max(roles[role].get(cell, tick), tick)
+                    sightings += 1
+            observer.observe(unit, tick)
+            state = observer.teams["A"]
+            self.assertEqual(state["last"], last)
+            self.assertEqual(state["roles"], roles)
+            self.assertEqual(state["new_by_role"], first)
+            self.assertEqual(state["sightings"], sightings)
