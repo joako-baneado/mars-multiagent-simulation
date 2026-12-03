@@ -1,6 +1,7 @@
 """Strict per-team/tick timing outside decisions, paired with native inner timers."""
 
 from collections import Counter
+from array import array
 from functools import wraps
 import math
 import gc
@@ -76,7 +77,7 @@ class LatencyObserver:
                 role_key = letter, unit.tipo
                 role = self.roles.get(role_key)
                 if role is None:
-                    role = self.roles[role_key] = {"samples": [], "inner": []}
+                    role = self.roles[role_key] = {"samples": array("d"), "inner": array("d")}
                 role["samples"].append(outer)
                 role["inner"].append(inner)
                 slow = self.slowest_calls.get(letter)
