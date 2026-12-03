@@ -1209,7 +1209,10 @@ class _RolesMixin:
         return mem.saldo_auxilio > limite + .5
 
     def _vista_saldo_rol(self, unidad, mem):
-        return replace(unidad, bateria=min(unidad.bateria, mem.saldo_auxilio))
+        saldo = min(unidad.bateria, mem.saldo_auxilio)
+        if saldo == unidad.bateria:
+            return unidad  # Already the required snapshot; never mutate it.
+        return replace(unidad, bateria=saldo)
 
     def _prioridad_rol(self, unidad, percepcion, api, mem):
         if unidad.tipo == "rover":
@@ -1410,11 +1413,12 @@ class _MemoriaFrescaMixin:
             for objetivo in vistas:
                 mem.versiones_recurso[(tipo, objetivo)] = (tick, False, True)
         horizonte = max(TTL_HIELO, TTL_RESTOS) + 1
-        mem.versiones_recurso = {k: v for k, v in mem.versiones_recurso.items()
-                                if tick - v[0] <= horizonte}
-        mem.alertas_recurso = {k: v for k, v in mem.alertas_recurso.items()
-                              if tick - v["tick_obs"] <= 12
-                              and mem.versiones_recurso.get(k, (0, False))[1]}
+        for clave in [k for k, v in mem.versiones_recurso.items() if tick - v[0] > horizonte]:
+            del mem.versiones_recurso[clave]
+        for clave in [k for k, v in mem.alertas_recurso.items()
+                      if tick - v["tick_obs"] > 12
+                      or not mem.versiones_recurso.get(k, (0, False))[1]]:
+            del mem.alertas_recurso[clave]
 
     def _dato_recurso_valido(self, unidad, percepcion, mem, dato):
         try:
@@ -1502,6 +1506,23 @@ class _MemoriaFrescaMixin:
                 return False
         return True
 
+    def _limitar_memoria(self, mem, nombre, maximo, campo_fecha, ttl, tick):
+        d = getattr(mem, nombre, None)
+        if not isinstance(d, dict) or not d:
+            return
+        corte = tick - ttl
+        if campo_fecha is None:
+            viejos = [k for k, fecha in d.items() if fecha < corte]
+        else:
+            viejos = [k for k, valor in d.items() if valor[campo_fecha] < corte]
+        for k in viejos:
+            del d[k]
+        if len(d) > maximo:
+            # Stable date ordering preserves the original eviction tie-break.
+            fecha = d.get if campo_fecha is None else lambda k: d[k][campo_fecha]
+            for k in sorted(d, key=fecha)[:len(d) - maximo]:
+                del d[k]
+
     def _avisar_y_acotar_memoria(self, unidad, percepcion, api, mem):
         tick = percepcion.tick
         if mem.alertas_recurso and mem.saldo_auxilio > UMBRAL_BATERIA_BAJA + 2:
@@ -1514,26 +1535,16 @@ class _MemoriaFrescaMixin:
                     f"agotado_{unidad.id}_{dato['tick_obs']}_{clave}", dato) or enviados
             if enviados:
                 del mem.alertas_recurso[clave]
-        def limitar(nombre, maximo, fecha, ttl):
-            d = getattr(mem, nombre, None)
-            if not isinstance(d, dict):
-                return
-            viejos = [k for k, v in d.items() if tick - fecha(v) > ttl]
-            for k in viejos:
-                del d[k]
-            if len(d) > maximo:
-                for k in sorted(d, key=lambda k: fecha(d[k]))[:len(d) - maximo]:
-                    del d[k]
-        limitar("cooldowns", 2048, lambda v: v, 600)
-        limitar("dedup_reportes", 2048, lambda v: v, 180)
-        limitar("fuentes_recurso", 4096, lambda v: v[1], 180)
-        limitar("versiones_recurso", 4096, lambda v: v[0], max(TTL_HIELO, TTL_RESTOS) + 1)
-        limitar("alertas_recurso", 16, lambda v: v["tick_obs"], 12)
+        self._limitar_memoria(mem, "cooldowns", 2048, None, 600, tick)
+        self._limitar_memoria(mem, "dedup_reportes", 2048, None, 180, tick)
+        self._limitar_memoria(mem, "fuentes_recurso", 4096, 1, 180, tick)
+        self._limitar_memoria(mem, "versiones_recurso", 4096, 0, max(TTL_HIELO, TTL_RESTOS) + 1, tick)
+        self._limitar_memoria(mem, "alertas_recurso", 16, "tick_obs", 12, tick)
         for nombre in ("contactos_rovers", "contactos_recargadores"):
-            limitar(nombre, 256, lambda v: v[3], 95)
-        limitar("contratos_cerrados", 2048, lambda v: v["tick"], 240)
-        limitar("rescates_cerrados", 1024, lambda v: v, 240)
-        limitar("reservas_cerradas", 4096, lambda v: v[1], 0)
+            self._limitar_memoria(mem, nombre, 256, 3, 95, tick)
+        self._limitar_memoria(mem, "contratos_cerrados", 2048, "tick", 240, tick)
+        self._limitar_memoria(mem, "rescates_cerrados", 1024, None, 240, tick)
+        self._limitar_memoria(mem, "reservas_cerradas", 4096, 1, 0, tick)
         if len(mem.restos) > 512:
             for rid in sorted(mem.restos, key=lambda rid: mem.restos[rid].tick_obs)[:-512]:
                 self._invalidar_recurso(mem, ("restos", rid))
@@ -2925,7 +2936,7 @@ class EquipoB(_GobiernoMixin, _EnergiaMixin, _RolesMixin, _MemoriaFrescaMixin, _
             pos
             for pos, cr in mem.hielo.items()
             if (tick - cr.tick_obs > TTL_HIELO)
-            or (cr.confianza(tick) < 0.14)
+            or (cr.tick_obs < tick and cr.confianza(tick) < 0.14)
         ]
         for pos in borrar_h:
             mem.hielo.pop(pos, None)
