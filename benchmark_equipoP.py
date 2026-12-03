@@ -32,10 +32,6 @@ TB2_DIR = Path(__file__).resolve().parent
 if str(TB2_DIR) not in sys.path:
     sys.path.insert(0, str(TB2_DIR))
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-
 from equipo_base import CAPACIDAD_ROVER, GRID_H, GRID_W, EquipoBase, clamp
 from equipoA import DEFAULT_PARAMS, EquipoA
 from simulador import BASES_EQUIPO, TICK_DT, SimuladorMarte, UnidadSim
@@ -193,6 +189,10 @@ def correr_pruebas_funcionales() -> None:
 # -----------------------------------------------------------------------------
 def generar_figuras(datos: Dict[str, Any]) -> None:
     FIGURAS_DIR.mkdir(parents=True, exist_ok=True)
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
     plt.rcParams.update({"font.size": 10, "axes.grid": True, "grid.alpha": 0.3})
 
     # 1. Calibración RL-CEM (desde comparativa_entrenamiento.json)
