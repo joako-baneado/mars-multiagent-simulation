@@ -114,7 +114,7 @@ def main():
     parser.add_argument("--max-ticks", type=int, default=1200, help="Limite de seguridad; alcanzarlo no completa la partida")
     parser.add_argument("--compat200", action="store_true", help="Diagnostico con poblacion de plantilla, no evaluacion academica")
     parser.add_argument("--output", type=Path, help="JSON; cada partida tambien se guarda al completarse o alcanzar el corte")
-    parser.add_argument("--check-latency", action="store_true", help="Exigir maximo interno <40ms en las cuatro facciones; P12 pendiente")
+    parser.add_argument("--check-latency", action="store_true", help="Exigir maximos interno y externo agregados <40ms en las cuatro facciones")
     args = parser.parse_args()
     if args.max_ticks < 1 or len(set(args.seeds)) != len(args.seeds):
         parser.error("Use un limite positivo y semillas distintas")
