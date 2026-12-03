@@ -1,6 +1,6 @@
 # Planes de implementación — Mars Multiagent Simulation
 
-Estado: P12 acreditado en el runtime documentado y cerrado directamente en main por autorización excepcional. P13 y P14 pendientes.
+Estado: P01–P11 integrados. P12 acreditado en el entorno Linux documentado. P13 con evidencia reproducible local y aceptación competitiva pendiente. P14 preparado para CUERVO. El resultado oficial sigue pendiente.
 
 Repositorio: https://github.com/joako-baneado/mars-multiagent-simulation
 
@@ -318,8 +318,14 @@ Rúbrica: cumplimiento base, S2, S6 y evidencia competitiva.
 
 Rama inicial: `perf/presupuesto-latencia-estricto`.
 
-Continuación tras el merge de PR #12: `perf/memoria-presupuesto-medible`.
-El merge por sí solo no acredita el máximo. El cierre posterior en main se sustenta en diez casos aprobados y hardware declarado.
+Continuación tras PR #12: `perf/memoria-presupuesto-medible` ([PR #13](https://github.com/joako-baneado/mars-multiagent-simulation/pull/13)).
+El cierre de P12 está integrado en `main` (`8bf04fd`) y acredita estrictamente
+`<40 ms` por facción y turno en el entorno documentado. En CI se midieron ocho
+ventanas de 600 ticks y dos escenarios controlados de fase final, todos con
+400 unidades. Hubo 0 excedencias, máximo externo de 24,554 ms e interno de
+23,356 ms. La evidencia corresponde a Ubuntu/CPython 3.11.18/Pygame 2.6.1.
+Los ensayos anteriores con excedencias quedan registrados en el historial.
+[Validación de P12](https://github.com/joako-baneado/mars-multiagent-simulation/actions/runs/47101802338).
 
 Trabajo:
 - Perfilar el código final de P02–P11 y localizar picos por rol, módulo y tick.
@@ -341,7 +347,9 @@ Rúbrica: S6.
 
 ### P13 — Experimentos reproducibles y conclusiones sustentadas
 
-Rama: `test/experimentos-resultados-reproducibles`.
+Rama prevista: `test/experimentos-resultados-reproducibles`.
+
+Resultado local sobre `8bf04fd`: 0/8 partidas de 400 unidades con cierre nativo; 24–49 u. de hielo al corte. Se añadieron mediciones y ablaciones reproducibles. La aceptación permanece pendiente hasta validar partidas cerradas.
 
 Trabajo:
 - Hacer que comandos documentados generen JSON, tablas y figuras desde la misma
@@ -415,6 +423,6 @@ actualizar el registro antes de continuar.
 | P09 | Fusionado | feature/gobierno-colectivo-resiliente | [PR #9](https://github.com/joako-baneado/mars-multiagent-simulation/pull/9) |
 | P10 | Fusionado | feature/difusion-politicas-colectivas | [PR #10](https://github.com/joako-baneado/mars-multiagent-simulation/pull/10) |
 | P11 | Fusionado | test/evaluacion-cuatrocientas-unidades | [PR #11](https://github.com/joako-baneado/mars-multiagent-simulation/pull/11) |
-| P12 | Acreditado en runtime documentado; cierre directo en main autorizado | main; sincronizar perf/memoria-presupuesto-medible | [10 casos aprobados](https://github.com/joako-baneado/mars-multiagent-simulation/actions/runs/47101802338); [condiciones y evidencia](LATENCIA_ESTRICTA.md) |
-| P13 | Pendiente | test/experimentos-resultados-reproducibles | — |
-| P14 | Pendiente | docs/informe-entrega-verificados | — |
+| P12 | Acreditado en Linux documentado e integrado en `main` | `perf/memoria-presupuesto-medible` | [PR #13](https://github.com/joako-baneado/mars-multiagent-simulation/pull/13); `8bf04fd`; 203 pruebas; [10/10 casos, máximo externo 24,554 ms](https://github.com/joako-baneado/mars-multiagent-simulation/actions/runs/47101802338) |
+| P13 | Experimentos locales ejecutados; aceptación competitiva pendiente | `test/experimentos-resultados-reproducibles` | 0/8 partidas cerradas; 16 diagnósticos anteriores y 13 corridas propias de CUERVO; [Informe de P13](EXPERIMENTOS_P13.md) |
+| P14 | PDF y paquete académico de CUERVO preparados | docs/cierre-final-cuervo | [Cierre de CUERVO](CIERRE_CUERVO.md) |

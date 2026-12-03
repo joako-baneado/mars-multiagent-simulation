@@ -224,3 +224,14 @@ versiones, GC y antecedentes negativos se conservan en
 [latencia_runtime_validado.json](../verification/results/latencia_runtime_validado.json).
 La acreditación se limita al runtime reproducible documentado; no declara aprobadas
 las ejecuciones fallidas de Windows ni otras versiones de Python.
+
+## Experimentos reproducibles (P13)
+
+`python -m unittest tests.test_experiments -v` comprueba la equivalencia de la
+telemetría con la ejecución académica, el débito ACL real con una recepción
+letal, y el etiquetado de pares provisionales y cortes de distinta longitud.
+
+`python -m verification.experiments` genera experimentos controlados de 400
+unidades y reconstruye tablas y figuras a partir de los datos guardados.
+El veredicto competitivo y el procedimiento de reproducción están en
+[la evaluación de P13](EXPERIMENTOS_P13.md).
