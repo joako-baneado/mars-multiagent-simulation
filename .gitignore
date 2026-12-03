@@ -49,3 +49,8 @@ htmlcov/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Isolated simulation runtime and raw CI artifacts
+.venv-simulacion/
+.simulation-runtime/
+latency-results/
