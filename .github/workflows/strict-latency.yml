@@ -1,0 +1,51 @@
+name: Strict latency observation
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  latency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SDL_VIDEODRIVER: dummy
+      PYGAME_HIDE_SUPPORT_PROMPT: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements.txt
+      - run: python -m verification.integrity
+      - name: Record runtime hardware and checked-out revision
+        run: |
+          mkdir -p latency-results
+          lscpu --json > latency-results/hardware.json
+          git rev-parse HEAD > latency-results/revision.txt
+          uname -a > latency-results/kernel.txt
+      - name: Four corners, four seeds, both observer modes, sequential
+        id: normal
+        continue-on-error: true
+        run: python -m verification.latency_scenarios --seeds 100 117 134 151 --rotations 0 1 2 3 --ticks 600 --metrics both --output latency-results/normal.json
+      - name: Explicit synthetic final phase, both observer modes
+        id: final
+        if: ${{ always() && steps.normal.outcome != 'skipped' }}
+        continue-on-error: true
+        run: python -m verification.latency_scenarios --seeds 100 --rotations 0 --ticks 300 --metrics both --final-fixture --output latency-results/final.json
+      - name: Preserve all timing evidence, including failed cases
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: strict-latency-${{ github.run_id }}-${{ github.run_attempt }}
+          path: latency-results/
+          if-no-files-found: error
+      - name: Require every strict maximum below 40 ms
+        if: ${{ always() }}
+        env:
+          NORMAL_OUTCOME: ${{ steps.normal.outcome }}
+          FINAL_OUTCOME: ${{ steps.final.outcome }}
+        run: python -c "import os; assert os.environ['NORMAL_OUTCOME'] == os.environ['FINAL_OUTCOME'] == 'success', 'Strict latency acceptance failed; see preserved evidence'"
